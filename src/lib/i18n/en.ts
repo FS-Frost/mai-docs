@@ -106,6 +106,7 @@ const en = {
 		movedToTrash: (name: string) => `“${name}” moved to trash`,
 		openFailed: 'Could not open the file',
 		unsupported: (name: string) => `Unsupported file type: ${name}`,
+		notText: 'Not a text file',
 		imported: (name: string) => `Opened “${name}”`,
 		copyOf: (name: string) => `${name} (copy)`,
 		backupExport: 'Export library (.zip)',

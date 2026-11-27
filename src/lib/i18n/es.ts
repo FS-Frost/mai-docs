@@ -106,6 +106,7 @@ const es: Dict = {
 		movedToTrash: (name: string) => `«${name}» se movió a la papelera`,
 		openFailed: 'No se pudo abrir el archivo',
 		unsupported: (name: string) => `Tipo de archivo no compatible: ${name}`,
+		notText: 'No es un archivo de texto',
 		imported: (name: string) => `Se abrió «${name}»`,
 		copyOf: (name: string) => `${name} (copia)`,
 		backupExport: 'Exportar biblioteca (.zip)',

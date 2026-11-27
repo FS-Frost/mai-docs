@@ -7,6 +7,7 @@ import { uid } from '../storage/db.ts';
 import { putBlob } from '../storage/blobs.ts';
 import { setHandle } from '../storage/handles.ts';
 import { createFile, type FileMeta } from '../storage/library.ts';
+import { looksLikeText, SNIFF_BYTES } from './text-detect.ts';
 
 export const ACCEPT = {
 	doc: ['.docx', '.md', '.markdown', '.txt', '.html', '.htm'],
@@ -18,7 +19,9 @@ export const ACCEPT_ALL = [...ACCEPT.doc, ...ACCEPT.sheet, ...ACCEPT.slides];
 const ext = (name: string) => (/\.[^.]+$/.exec(name.toLowerCase())?.[0] ?? '');
 const stem = (name: string) => name.replace(/\.[^.]+$/, '') || name;
 
-export const isSupported = (name: string) => ACCEPT_ALL.includes(ext(name));
+/** Known formats get their converter; any other extension (or none) opens as a plain text document when its
+ * content is text (checked in importFile), so every file passes this gate. */
+export const isSupported = (_name: string) => true;
 
 export type OpenResult = { meta: FileMeta; warnings: string[] };
 
@@ -30,11 +33,12 @@ export async function importFile(file: File, handle?: FileSystemFileHandle, fold
 	const warnings: string[] = [];
 	const locale = i18n.locale;
 	let meta: FileMeta;
-	if (!ACCEPT_ALL.includes(e)) throw new Error(t().library.unsupported(file.name));
+	const unknown = !ACCEPT_ALL.includes(e);
+	if (unknown && !looksLikeText(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()))) throw new Error(t().library.notText);
 	const { csvToSheet, docFromFile, readXlsx, readPptx } = await import('./convert.ts');
-	if (ACCEPT.doc.includes(e)) {
+	if (unknown || ACCEPT.doc.includes(e)) {
 		const id = uid();
-		const { json, lossy } = await docFromFile(file, e, id);
+		const { json, lossy } = await docFromFile(file, unknown ? '.txt' : e, id);
 		if (lossy) warnings.push(t().doc.importLossy);
 		meta = await createFile('doc', title, newDocContent(locale, json), extra, id);
 		// Only .docx can be written back as-is (others would lose formatting on Ctrl+S).
