@@ -20,6 +20,7 @@ import {
 } from '../values.ts';
 import { format as numfmtFormat } from 'numfmt';
 import type { Node } from './ast.ts';
+import { fnCanonical } from './locale.ts';
 import { isArr, isRange, matrix, scalar, type EvalCtx, type EvalV, type RangeV } from './eval.ts';
 
 type Fn = (args: EvalV[], ctx: EvalCtx) => EvalV;
@@ -887,6 +888,26 @@ for (const name of Object.keys(fj)) {
 		return fromFj((f as (...x: unknown[]) => unknown)(...args.map((a) => toFj(a, ctx))));
 	};
 }
+
+/**
+ * Key in FUNCTIONS/SPECIAL for a name as written: dotted Excel names map to the formulajs keys (CEILING.MATH →
+ * CEILINGMATH) and Spanish names (SUMA, AÑO) to English ones, so formulas stored in either form still evaluate.
+ */
+export function resolveFn(name: string): string {
+	const up = name.toUpperCase();
+	if (FUNCTIONS[up] || SPECIAL[up]) return up;
+	const flat = up.replace(/\./g, '');
+	if (FUNCTIONS[flat] || SPECIAL[flat]) return flat;
+	const en = fnCanonical(up, 'es');
+	return en !== up ? resolveFn(en) : up;
+}
+
+/** An English (canonical) function name we can evaluate, dotted or not. Spanish names are not "known" here. */
+export const isKnownFunction = (name: string) => {
+	const up = name.toUpperCase();
+	const flat = up.replace(/\./g, '');
+	return !!(FUNCTIONS[up] || SPECIAL[up] || FUNCTIONS[flat] || SPECIAL[flat]);
+};
 
 export const FUNCTION_NAMES = [...new Set([...Object.keys(FUNCTIONS), ...Object.keys(SPECIAL)])].sort();
 

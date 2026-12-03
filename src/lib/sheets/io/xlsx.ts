@@ -287,7 +287,10 @@ export async function writeXlsx(wb: Workbook, loadImage?: LoadImage, text?: (s: 
 		for (const [k, cell] of s.cells) {
 			const xc = ws.getCell(keyRow(k) + 1, keyCol(k) + 1);
 			const v = cell.v;
-			if (cell.f) {
+			if (cell.f && isErr(v) && v.e === '#ERROR!') {
+				// Unparseable formula: Excel would ask to repair the file, so it goes out as text.
+				xc.value = `=${cell.f}`;
+			} else if (cell.f) {
 				const result = v === undefined || v === null ? undefined : isErr(v) ? xlError(v.e) : v;
 				xc.value = { formula: toExcelFormula(cell.f), result } as ExcelNS.CellFormulaValue;
 			} else if (isErr(v)) xc.value = xlError(v.e);

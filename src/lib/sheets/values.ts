@@ -1,7 +1,7 @@
 // Cell values, errors, coercion and Excel date serials (1900 system, with Excel's fictitious 1900-02-29).
 
-export type ErrorCode = '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#N/A' | '#NUM!' | '#NULL!' | '#CIRC!' | '#SPILL!' | '#CALC!';
-export const ERROR_CODES: ErrorCode[] = ['#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#N/A', '#NUM!', '#NULL!', '#CIRC!', '#SPILL!', '#CALC!'];
+export type ErrorCode = '#DIV/0!' | '#VALUE!' | '#REF!' | '#NAME?' | '#N/A' | '#NUM!' | '#NULL!' | '#CIRC!' | '#SPILL!' | '#CALC!' | '#ERROR!';
+export const ERROR_CODES: ErrorCode[] = ['#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#N/A', '#NUM!', '#NULL!', '#CIRC!', '#SPILL!', '#CALC!', '#ERROR!'];
 
 export type Err = { e: ErrorCode };
 export type Scalar = number | string | boolean | null;

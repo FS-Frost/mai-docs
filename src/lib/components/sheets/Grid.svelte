@@ -14,7 +14,8 @@
 	import { cellKey, colName, keyCol, type Range } from '../../sheets/addr.ts';
 	import type { Display } from '../../sheets/book.svelte.ts';
 	import { formulaRefs } from '../../sheets/formula/refs.ts';
-	import { FUNCTION_NAMES } from '../../sheets/formula/functions.ts';
+	import { FUNCTION_NAMES, isKnownFunction } from '../../sheets/formula/functions.ts';
+	import { fnCanonical, fnNameFor } from '../../sheets/formula/locale.ts';
 	import { callAt, signature, signatureParts } from '../../sheets/formula/signatures.ts';
 	import { Axis } from '../../sheets/layout.ts';
 	import { DEFAULT_COL_W, DEFAULT_ROW_H, sheetByName, type CellStyle } from '../../sheets/model.ts';
@@ -448,16 +449,20 @@
 		return p.join(';');
 	});
 
+	// Function names in the UI language (es: SUMA, BUSCARV…; untranslated ones stay in English).
+	const fnNames = $derived(i18n.locale === 'es' ? [...new Set(FUNCTION_NAMES.map((n) => fnNameFor(n, 'es')))].sort() : FUNCTION_NAMES);
+	const argSep = $derived(i18n.locale === 'es' ? ';' : ',');
+
 	// Function name autocomplete while typing "=SU".
 	const fnQuery = $derived.by(() => {
 		const e = view.edit;
 		if (!e || !e.text.startsWith('=')) return null;
-		const m = /([A-Za-z][A-Za-z0-9.]*)$/.exec(e.text);
+		const m = /([A-Za-zÀ-ɏ][A-Za-z0-9.À-ɏ]*)$/.exec(e.text);
 		if (!m || m[1].length < 1) return null;
 		const before = e.text.slice(0, e.text.length - m[1].length);
 		if (!/[=(,+\-*/^&<>:;\s]$/.test(before)) return null;
 		const q = m[1].toUpperCase();
-		const list = FUNCTION_NAMES.filter((n) => n.startsWith(q)).slice(0, 8);
+		const list = fnNames.filter((n) => n.startsWith(q)).slice(0, 8);
 		return list.length && !(list.length === 1 && list[0] === q) ? { q, list } : null;
 	});
 	let fnIndex = $state(0);
@@ -465,9 +470,9 @@
 	const sigHint = $derived.by(() => {
 		const e = view.edit;
 		if (!e || !e.text.startsWith('=') || fnQuery) return null;
-		const call = callAt(e.text, e.from === 'cell' ? caret : e.text.length);
+		const call = callAt(e.text, e.from === 'cell' ? caret : e.text.length, argSep);
 		if (!call) return null;
-		const sig = signature(call.name);
+		const sig = signature(fnCanonical(call.name, i18n.locale, isKnownFunction));
 		if (sig === undefined) return { name: call.name, ...signatureParts('', 0) };
 		return { name: call.name, ...signatureParts(sig, call.arg) };
 	});
@@ -1020,6 +1025,7 @@
 			class="cell absolute box-border flex border-b border-grid px-1 leading-tight whitespace-pre {b.ow ? 'z-[1] overflow-visible' : 'overflow-hidden'} {b.nr ? '' : 'border-r'}"
 			style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px;{styleCss(b.d.style, b.d.align, b.d.color)}"
 			role="gridcell"
+			title={b.d.text === '#ERROR!' ? t().sheet.parseError : undefined}
 			aria-rowindex={b.r + 1}
 			aria-colindex={b.c + 1}
 		>
@@ -1179,7 +1185,7 @@
 					<div class="pointer-events-none absolute z-30 max-w-[min(32rem,90vw)] rounded-md border border-line bg-surface px-2 py-1 font-mono text-xs text-muted shadow-lg" style="left:{editRect.x}px;top:{editRect.y + editRect.h + 2}px" role="status">
 						<span class="font-semibold text-fg">{sigHint.name}</span>(
 						{#each sigHint.parts as part, i (i)}
-							<span class={i === sigHint.current ? 'font-semibold text-accent' : ''}>{part}</span>{i < sigHint.parts.length - 1 ? ', ' : ''}
+							<span class={i === sigHint.current ? 'font-semibold text-accent' : ''}>{part}</span>{i < sigHint.parts.length - 1 ? `${argSep} ` : ''}
 						{/each})
 					</div>
 				{/if}

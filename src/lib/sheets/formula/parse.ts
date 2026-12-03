@@ -84,8 +84,9 @@ function tokenize(src: string): Tok[] {
 			i += m[0].length;
 			continue;
 		}
-		if (/[A-Za-z_$\\]/.test(ch)) {
-			const m = /^[A-Za-z_$\\][A-Za-z0-9_.$]*/.exec(src.slice(i))!;
+		// Letters include accents (Spanish function names such as AÑO in formulas stored before localization).
+		if (/[A-Za-z_$\\À-ɏ]/.test(ch)) {
+			const m = /^[A-Za-z_$\\À-ɏ][A-Za-z0-9_.$À-ɏ]*/.exec(src.slice(i))!;
 			let w = m[0];
 			i += w.length;
 			if (src[i] === '!') {

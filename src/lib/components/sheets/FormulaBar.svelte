@@ -14,6 +14,14 @@
 		return view.edit ? view.edit.text : view.cellText();
 	});
 
+	/** The selected cell holds a formula that could not be read (#ERROR!): say why, like Sheets does. */
+	const parseError = $derived.by(() => {
+		void view.book.rev;
+		if (view.edit) return false;
+		const v = view.book.cell(view.sheet, view.active.r, view.active.c)?.v;
+		return typeof v === 'object' && v !== null && 'e' in v && v.e === '#ERROR!';
+	});
+
 	$effect(() => {
 		if (!nameFocus) nameDraft = view.nameBox;
 	});
@@ -96,4 +104,5 @@
 			if (view.edit) view.edit.from = 'bar';
 		}}
 	></textarea>
+	{#if parseError}<span class="shrink-0 px-2 text-xs text-bad" role="status">{t().sheet.parseError}</span>{/if}
 </div>

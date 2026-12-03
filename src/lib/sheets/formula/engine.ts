@@ -223,7 +223,8 @@ export class Engine {
 		this.state.set(g, 1);
 		let v: Value;
 		const ast = tryParse(cell.f);
-		if (!ast) v = err('#NAME?');
+		// Unparseable text (like Sheets' "Formula parse error").
+		if (!ast) v = err('#ERROR!');
 		else {
 			try {
 				v = evaluateFormula(ast, this.ctx(sheetId, keyRow(key), keyCol(key)));

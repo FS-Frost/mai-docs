@@ -291,6 +291,7 @@ const es: Dict = {
 	sheet: {
 		nameBox: 'Referencia de celda',
 		formulaBar: 'Barra de fórmulas',
+		parseError: 'Error de análisis de fórmula',
 		sheetName: (n: number) => `Hoja${n}`,
 		addSheet: 'Agregar hoja',
 		renameSheet: 'Cambiar nombre de la hoja',

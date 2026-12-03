@@ -118,7 +118,7 @@ describe('input and format', () => {
 		expect(parseInput('31/1/2024', 'es')).toMatchObject({ v: 45322, numFmt: 'dd/mm/yyyy' });
 		expect(parseInput('1/31/2024', 'en')).toMatchObject({ v: 45322, numFmt: 'm/d/yyyy' });
 		expect(parseInput("'123", 'en').v).toBe('123');
-		expect(parseInput('=sum(A1)', 'en').f).toBe('sum(A1)');
+		expect(parseInput('=sum(A1)', 'en').f).toBe('SUM(A1)');
 		expect(parseInput('=TODAY()', 'es').numFmt).toBe('dd/mm/yyyy');
 		expect(parseInput('verdadero', 'es').v).toBe(true);
 		expect(parseInput('hola', 'es').v).toBe('hola');

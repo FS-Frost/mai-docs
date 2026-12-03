@@ -292,6 +292,7 @@ const en = {
 	sheet: {
 		nameBox: 'Cell reference',
 		formulaBar: 'Formula bar',
+		parseError: 'Formula parse error',
 		sheetName: (n: number) => `Sheet${n}`,
 		addSheet: 'Add sheet',
 		renameSheet: 'Rename sheet',

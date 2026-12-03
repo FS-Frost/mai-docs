@@ -127,7 +127,7 @@ export function signature(name: string): string | undefined {
  * Innermost function call around the caret in a formula being typed (text starts with '='),
  * with the index of the argument the caret is in. Ignores commas inside strings and nested parentheses.
  */
-export function callAt(text: string, caret = text.length): { name: string; arg: number } | null {
+export function callAt(text: string, caret = text.length, argSep: ',' | ';' = ','): { name: string; arg: number } | null {
 	const stack: { name: string; arg: number }[] = [];
 	let inStr = false;
 	let inSheet = false;
@@ -144,10 +144,11 @@ export function callAt(text: string, caret = text.length): { name: string; arg: 
 		if (ch === '"') inStr = true;
 		else if (ch === "'") inSheet = true;
 		else if (ch === '(') {
-			const m = /([A-Za-z][A-Za-z0-9.]*)$/.exec(text.slice(0, i));
+			const m = /([A-Za-zÀ-ɏ][A-Za-z0-9.À-ɏ]*)$/.exec(text.slice(0, i));
 			stack.push({ name: m ? m[1].toUpperCase() : '', arg: 0 });
 		} else if (ch === ')') stack.pop();
-		else if ((ch === ',' || ch === ';') && stack.length) stack[stack.length - 1].arg++;
+		// Spanish formulas separate arguments with ";" (their "," is the decimal mark).
+		else if ((argSep === ';' ? ch === ';' : ch === ',' || ch === ';') && stack.length) stack[stack.length - 1].arg++;
 	}
 	for (let i = stack.length - 1; i >= 0; i--) if (stack[i].name) return stack[i];
 	return null;

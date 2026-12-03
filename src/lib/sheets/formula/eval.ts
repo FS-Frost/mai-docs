@@ -1,7 +1,7 @@
 // Formula evaluation. Ranges stay lazy (RangeV) until a function asks for their values.
 import { err, FormulaError, isErr, num, str, bool, compare, parseNumberLiteral, type Value, type Scalar, type ErrorCode } from '../values.ts';
 import type { Node, RefEnd } from './ast.ts';
-import { FUNCTIONS, SPECIAL } from './functions.ts';
+import { FUNCTIONS, resolveFn, SPECIAL } from './functions.ts';
 
 export type RangeV = { kind: 'range'; sheetId: string; r1: number; c1: number; r2: number; c2: number };
 export type Arr = { kind: 'arr'; rows: Value[][] };
@@ -182,7 +182,7 @@ export function evaluate(n: Node, ctx: EvalCtx): EvalV {
 			return safe(() => binop(n.op, scalar(a, ctx), scalar(b, ctx)));
 		}
 		case 'fn': {
-			const special = SPECIAL[n.name];
+			const special = SPECIAL[n.name] ?? SPECIAL[resolveFn(n.name)];
 			if (special) {
 				try {
 					return special(n.args, ctx, evaluate);
@@ -191,7 +191,7 @@ export function evaluate(n: Node, ctx: EvalCtx): EvalV {
 					throw e;
 				}
 			}
-			const f = FUNCTIONS[n.name];
+			const f = FUNCTIONS[n.name] ?? FUNCTIONS[resolveFn(n.name)];
 			if (!f) return err('#NAME?');
 			const args = n.args.map((a) => evaluate(a, ctx));
 			try {
