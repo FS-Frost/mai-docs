@@ -12,6 +12,7 @@
 	import SlidesThumb from '#lib/components/library/SlidesThumb.svelte';
 	import { ago, formatBytes, t } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '#lib/client/nav.ts';
+	import { withBase } from '#lib/client/base.ts';
 	import { toast } from '#lib/client/toast.svelte.ts';
 	import { confirmDialog, dialog, promptDialog } from '#lib/client/dialogs.svelte.ts';
 	import {
@@ -179,6 +180,18 @@
 		focusKey = null;
 		if (tab === 'trash') tab = 'all';
 		void goto(id ? `/?folder=${encodeURIComponent(id)}` : '/');
+	}
+
+	const hrefOf = (i: Item) => withBase(i.type === 'folder' ? `/?folder=${encodeURIComponent(i.folder.id)}` : fileRoute(i.file.kind, i.file.id));
+
+	/** Click on a name/icon link: plain click opens here; Ctrl/⌘ keeps the browser's new tab; Shift selects a range. */
+	function linkClick(e: MouseEvent, i: Item) {
+		if (e.ctrlKey || e.metaKey) return e.stopPropagation();
+		e.preventDefault();
+		// Shift = range; on touch while selecting, a tap toggles like the rest of the row.
+		if (e.shiftKey || (lastPointer !== 'mouse' && selected.size)) return;
+		e.stopPropagation();
+		openItem(i);
 	}
 
 	function openItem(i: Item) {
@@ -517,6 +530,11 @@
 	/>
 {/snippet}
 
+{#snippet opener(i: Item, content: import('svelte').Snippet, cls: string)}
+	<!-- Name/icon as a link (opens with one click); the rest of the row/card selects. Not in the trash. -->
+	{#if tab === 'trash'}{@render content()}{:else}<a href={hrefOf(i)} class="cursor-pointer {cls}" draggable="false" tabindex="-1" title={t().common.open} onclick={(e) => linkClick(e, i)} ondblclick={(e) => e.stopPropagation()}>{@render content()}</a>{/if}
+{/snippet}
+
 {#snippet dots(i: Item)}
 	<button class="tb shrink-0" title={t().common.more} aria-label={t().common.more} tabindex="-1" onclick={(e) => contextButton(e, i)} ondblclick={(e) => e.stopPropagation()}><Icon name="dots" /></button>
 {/snippet}
@@ -634,9 +652,11 @@
 						>
 							{@render check(i)}
 							<span class="flex min-w-0 items-center gap-3">
-								<span class="grid size-9 shrink-0 place-items-center rounded-md {tintOf(i)}"><Icon name={iconOf(i)} /></span>
+								{#snippet icon()}<span class="grid size-9 shrink-0 place-items-center rounded-md {tintOf(i)}"><Icon name={iconOf(i)} /></span>{/snippet}
+								{@render opener(i, icon, 'shrink-0')}
 								<span class="min-w-0">
-									<span class="block truncate font-medium {tab === 'trash' ? 'text-muted' : ''}">{i.name}</span>
+									{#snippet name()}<span class="block truncate font-medium {tab === 'trash' ? 'text-muted' : ''}">{i.name}</span>{/snippet}
+									{@render opener(i, name, 'block max-w-full w-fit hover:underline')}
 									{#if searching || tab === 'trash'}<span class="block truncate text-xs text-faint">{i.path}</span>{/if}
 									<span class="block truncate text-xs text-faint sm:hidden">{kindLabel(i)} · {ago(i.updated)} · {metaOf(i)}</span>
 								</span>
@@ -676,11 +696,14 @@
 							{:else}
 								<span class="absolute inset-0 grid place-items-center"><span class="grid size-14 place-items-center rounded-xl {tintOf(i)}"><Icon name={iconOf(i)} size={30} /></span></span>
 							{/if}
+							{#snippet cover()}<span class="block size-full"></span>{/snippet}
+							{@render opener(i, cover, 'absolute inset-0')}
 							<span class="absolute top-2 left-2 flex">{@render check(i)}</span>
 						</div>
 						<div class="flex items-center gap-1 py-1.5 pr-1 pl-3">
 							<span class="min-w-0 flex-1">
-								<span class="block truncate text-sm font-medium {tab === 'trash' ? 'text-muted' : ''}">{i.name}</span>
+								{#snippet gname()}<span class="block truncate text-sm font-medium {tab === 'trash' ? 'text-muted' : ''}">{i.name}</span>{/snippet}
+								{@render opener(i, gname, 'block max-w-full w-fit hover:underline')}
 								<span class="block truncate text-xs text-faint">{searching || tab === 'trash' ? i.path : `${kindLabel(i)} · ${ago(i.updated)}`}</span>
 							</span>
 							{@render dots(i)}
@@ -701,6 +724,7 @@
 			<button class="btn btn-ghost" onclick={() => restore(selItems)}><Icon name="restore" size={16} />{t().library.restore}</button>
 			<button class="btn btn-ghost text-bad" onclick={() => destroy(selItems)}><Icon name="trash" size={16} />{t().library.deleteForever}</button>
 		{:else}
+			{#if selItems.length === 1}<button class="btn btn-primary !py-1" onclick={() => openItem(selItems[0])}><Icon name="open" size={16} />{t().common.open}</button>{/if}
 			<button class="btn btn-ghost" title={t().library.download} onclick={() => downloadSel(selItems)}><Icon name="download" size={16} /><span class="hidden sm:inline">{t().library.download}</span></button>
 			<button class="btn btn-ghost" onclick={() => (moving = split(selItems))}><Icon name="move" size={16} /><span class="hidden sm:inline">{t().library.moveTo}</span></button>
 			{#if selItems.some((i) => i.type === 'file')}<button class="btn btn-ghost" onclick={() => duplicate(selItems)}><Icon name="copy" size={16} /><span class="hidden sm:inline">{t().common.duplicate}</span></button>{/if}
