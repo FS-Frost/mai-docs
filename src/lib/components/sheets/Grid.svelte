@@ -23,7 +23,7 @@
 	import { callAt, signature, signatureParts } from '../../sheets/formula/signatures.ts';
 	import { Axis } from '../../sheets/layout.ts';
 	import { DEFAULT_COL_W, DEFAULT_ROW_H, sheetByName, type CellStyle } from '../../sheets/model.ts';
-	import type { SheetView } from '../../sheets/view.svelte.ts';
+	import { ZOOM_STEPS, type SheetView } from '../../sheets/view.svelte.ts';
 	import { i18n, t } from '../../i18n/index.svelte.ts';
 	import { dep } from '../../client/dep.ts';
 
@@ -390,6 +390,19 @@
 	// ---------- Scrolling ----------
 
 	let raf = 0;
+	// A zoom change can move or clamp the scroll position without a scroll event: re-read it (and the viewport).
+	$effect(() => {
+		void view.zoom;
+		const el = scroller;
+		if (!el) return;
+		requestAnimationFrame(() => {
+			sx = el.scrollLeft;
+			sy = el.scrollTop;
+			vw = el.clientWidth;
+			vh = el.clientHeight;
+		});
+	});
+
 	function onScroll() {
 		if (raf) return;
 		raf = requestAnimationFrame(() => {
@@ -399,6 +412,19 @@
 			sy = scroller.scrollTop;
 		});
 	}
+
+	// Ctrl+wheel zooms the grid (non-passive so the browser page zoom does not kick in).
+	$effect(() => {
+		const el = scroller;
+		if (!el) return;
+		const onWheel = (e: WheelEvent) => {
+			if (!(e.ctrlKey || e.metaKey)) return;
+			e.preventDefault();
+			view.setZoom(view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+		};
+		el.addEventListener('wheel', onWheel, { passive: false });
+		return () => el.removeEventListener('wheel', onWheel);
+	});
 
 	$effect(() => {
 		if (!scroller) return;
@@ -583,9 +609,11 @@
 	type Hit = { area: 'corner' | 'col' | 'row' | 'cell' | 'none'; r: number; c: number; edge: boolean };
 
 	function hit(clientX: number, clientY: number): Hit {
+		// CSS zoom: the scroller's content is in unzoomed px, the pointer in screen px.
 		const rect = scroller!.getBoundingClientRect();
-		const x = clientX - rect.left;
-		const y = clientY - rect.top;
+		const z = view.zoom;
+		const x = (clientX - rect.left) / z;
+		const y = (clientY - rect.top) / z;
 		if (x > vw || y > vh) return { area: 'none', r: 0, c: 0, edge: false };
 		const cx = x - HW < fw ? x - HW : x - HW + sx;
 		const cy = y - HH < fh ? y - HH : y - HH + sy;
@@ -700,8 +728,12 @@
 
 	function autoScroll() {
 		if (!drag || !scroller || drag.kind === 'resize' || drag.kind === 'touch') return;
-		const rect = scroller.getBoundingClientRect();
-		const { x, y } = lastPointer;
+		const r0 = scroller.getBoundingClientRect();
+		const z = view.zoom;
+		// Work in the content's unzoomed px.
+		const rect = { left: r0.left / z, top: r0.top / z };
+		const x = lastPointer.x / z;
+		const y = lastPointer.y / z;
 		let dx = 0;
 		let dy = 0;
 		if (drag.kind !== 'rows') {
@@ -735,11 +767,12 @@
 	function moveTo(clientX: number, clientY: number) {
 		if (!drag) return;
 		if (drag.kind === 'resize') {
-			const delta = drag.axis === 'col' ? clientX - drag.start : clientY - drag.start;
+			const delta = (drag.axis === 'col' ? clientX - drag.start : clientY - drag.start) / view.zoom;
 			live = { axis: drag.axis, index: drag.index, size: Math.max(drag.axis === 'col' ? 20 : 12, drag.startSize + delta) };
 			return;
 		}
-		const h = hit(Math.min(clientX, scroller!.getBoundingClientRect().left + vw - 2), Math.min(clientY, scroller!.getBoundingClientRect().top + vh - 2));
+		const sr = scroller!.getBoundingClientRect();
+		const h = hit(Math.min(clientX, sr.left + (vw - 2) * view.zoom), Math.min(clientY, sr.top + (vh - 2) * view.zoom));
 		if (drag.kind === 'select') view.select({ r: h.r, c: h.c }, { extend: true });
 		else if (drag.kind === 'rows') view.selectRows(view.anchor.r, h.r, true);
 		else if (drag.kind === 'cols') view.selectCols(view.anchor.c, h.c, true);
@@ -987,6 +1020,15 @@
 			return;
 		}
 		if (onshortcut(e)) return;
+		// Ctrl + / Ctrl - / Ctrl+0: grid zoom instead of the browser's page zoom.
+		if (mod && !e.altKey && (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '0')) {
+			e.preventDefault();
+			const z = view.zoom;
+			const up = ZOOM_STEPS.find((x) => x > z + 0.001) ?? 2;
+			const down = [...ZOOM_STEPS].reverse().find((x) => x < z - 0.001) ?? 0.5;
+			view.setZoom(e.key === '0' ? 1 : e.key === '-' ? down : up);
+			return;
+		}
 		if (e.altKey && e.key === 'ArrowDown') {
 			// Alt+↓ opens the dropdown of the cell (like Excel).
 			const rule = validationAt(sheet.validations, view.active.r, view.active.c)?.rule;
@@ -1246,7 +1288,7 @@
 {/snippet}
 
 <div class="relative min-h-0 flex-1">
-	<div bind:this={scroller} class="grid-scroller absolute inset-0 overflow-auto" onscroll={onScroll}>
+	<div bind:this={scroller} class="grid-scroller absolute inset-0 overflow-auto" style:zoom={view.zoom === 1 ? undefined : view.zoom} onscroll={onScroll}>
 		<div class="relative" style="width:{HW + cols.total}px;height:{HH + rows.total + EXTRA}px">
 			<div
 				data-viewport

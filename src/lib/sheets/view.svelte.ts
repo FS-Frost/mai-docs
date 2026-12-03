@@ -10,6 +10,19 @@ import { editText, parseInput } from './input.ts';
 import { hasContent, styleOf, type Cell, type CellStyle, type Sheet, type SheetObject } from './model.ts';
 
 export type Pos = { r: number; c: number };
+
+export const ZOOM_MIN = 0.5;
+export const ZOOM_MAX = 2;
+export const ZOOM_STEPS = [0.5, 0.75, 0.9, 1, 1.25, 1.5, 2];
+const zoomKey = (id: string) => `mai.sheetZoom.${id}`;
+function readZoom(id: string) {
+	try {
+		const v = Number(localStorage.getItem(zoomKey(id)));
+		return v >= ZOOM_MIN && v <= ZOOM_MAX ? v : 1;
+	} catch {
+		return 1;
+	}
+}
 export type EditState = { text: string; r: number; c: number; sheetId: string; mode: 'enter' | 'edit'; from: 'cell' | 'bar' };
 
 type Clip = { sheetId: string; range: Range; cells: (Cell | undefined)[][]; text: string; cut: boolean };
@@ -37,7 +50,23 @@ export class SheetView {
 	constructor(
 		public book: Book,
 		public fileId = ''
-	) {}
+	) {
+		this.zoom = readZoom(fileId);
+	}
+
+	/** Grid zoom (0.5–2), remembered per file on this device (localStorage; not part of the file). */
+	zoom = $state(1);
+
+	setZoom(z: number) {
+		const v = Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)) * 100) / 100;
+		this.zoom = v;
+		try {
+			if (v === 1) localStorage.removeItem(zoomKey(this.fileId));
+			else localStorage.setItem(zoomKey(this.fileId), String(v));
+		} catch {
+			/* no storage: this session only */
+		}
+	}
 
 	get sheet(): Sheet {
 		return this.book.active;

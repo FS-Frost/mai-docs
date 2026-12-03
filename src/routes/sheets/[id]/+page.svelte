@@ -1,5 +1,10 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, tick } from 'svelte';
+	import PrintDialog from '#lib/components/sheets/PrintDialog.svelte';
+	import SheetPrint from '#lib/components/sheets/SheetPrint.svelte';
+	import { MARGIN_MM, PAPER_MM, type PrintOptions } from '#lib/sheets/print.ts';
+	import type { Range as CellRange } from '#lib/sheets/addr.ts';
+	import type { Sheet as SheetModel } from '#lib/sheets/model.ts';
 	import { page as kitPage } from '$app/state';
 	import EditorHeader from '#lib/components/EditorHeader.svelte';
 	import Grid from '#lib/components/sheets/Grid.svelte';
@@ -136,6 +141,32 @@
 	let cleanup = $state<'dedupe' | 'split' | null>(null);
 	let validationOpen = $state(false);
 	let cfOpen = $state(false);
+	let printOpen = $state(false);
+	let printJob = $state.raw<{ options: PrintOptions; targets: { sheet: SheetModel; range?: CellRange }[] } | null>(null);
+
+	/** Renders the print tables, sets @page (paper, orientation, margins) and opens the browser's print dialog. */
+	async function print(o: PrintOptions) {
+		printOpen = false;
+		const v = view;
+		if (!v) return;
+		v.commit();
+		const g = v.primary;
+		const targets = o.scope === 'workbook' ? v.book.wb.sheets.map((sheet) => ({ sheet })) : o.scope === 'selection' ? [{ sheet: v.sheet, range: v.book.clampRanges(v.sheet, [g])[0] }] : [{ sheet: v.sheet }];
+		const [w, h] = PAPER_MM[o.paper];
+		const m = MARGIN_MM[o.margins];
+		let style = document.getElementById('mai-print-page') as HTMLStyleElement | null;
+		if (!style) {
+			style = document.createElement('style');
+			style.id = 'mai-print-page';
+			document.head.append(style);
+		}
+		style.textContent = `@page { size: ${o.landscape ? h : w}mm ${o.landscape ? w : h}mm; margin: ${m}mm; }`;
+		printJob = { options: o, targets };
+		await tick();
+		window.print();
+		printJob = null;
+		v.focusTick++;
+	}
 	let findOpen = $state(false);
 	let replaceOpen = $state(false);
 	let findBar = $state<ReturnType<typeof SheetFindBar>>();
@@ -143,7 +174,11 @@
 	function onKey(e: KeyboardEvent) {
 		const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
 		const k = e.key.toLowerCase();
-		if (mod && k === 's') {
+		if (mod && k === 'p' && view) {
+			// Ctrl+P: our print dialog (scope, paper, fit…) instead of printing the editor UI.
+			e.preventDefault();
+			printOpen = true;
+		} else if (mod && k === 's') {
 			e.preventDefault();
 			void save();
 		} else if (mod && (k === 'f' || k === 'h') && view) {
@@ -226,7 +261,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="flex h-dvh flex-col">
+	<div class="no-print flex h-dvh flex-col">
 		<EditorHeader title={meta?.title ?? ''} kind="sheet" status={autosave.state.status} {readonly} onrename={rename}>
 			{#snippet menus()}
 				<Menu label={t().file.menuFile} align="right" disabled={!view}>
@@ -236,6 +271,8 @@
 						<p class="px-3 pt-1 pb-0.5 text-xs text-faint">{t().doc.exportAs}</p>
 						<button class="menu-item" onclick={() => (close(), exportAs('xlsx'))}><Icon name="download" size={16} />{t().sheet.fmtXlsx}</button>
 						<button class="menu-item" onclick={() => (close(), exportAs('csv'))}><Icon name="download" size={16} />{t().sheet.fmtCsv}</button>
+						<div class="my-1 border-t border-line"></div>
+						<button class="menu-item" onclick={() => (close(), (printOpen = true))}><Icon name="print" size={16} />{t().print.menu}<span class="ml-auto pl-3 text-xs text-faint">Ctrl+P</span></button>
 					{/snippet}
 				</Menu>
 			{/snippet}
@@ -346,6 +383,15 @@
 			{/if}
 		{/if}
 	</div>
+{/if}
+
+{#if printOpen && view}
+	{@const g = view.primary}
+	<PrintDialog hasSelection={g.r1 !== g.r2 || g.c1 !== g.c2} onprint={print} onclose={() => ((printOpen = false), view && view.focusTick++)} />
+{/if}
+
+{#if printJob && view}
+	<SheetPrint book={view.book} targets={printJob.targets} options={printJob.options} />
 {/if}
 
 {#if cleanup && view}

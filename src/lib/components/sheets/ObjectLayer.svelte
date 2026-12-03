@@ -43,8 +43,9 @@
 
 	function move(e: PointerEvent, o: SheetObject) {
 		if (!d || d.pointer !== e.pointerId || d.id !== o.id) return;
-		let dx = e.clientX - d.x0;
-		let dy = e.clientY - d.y0;
+		// Grid CSS zoom: pointer deltas are screen px, objects are laid out in unzoomed px.
+		let dx = (e.clientX - d.x0) / view.zoom;
+		let dy = (e.clientY - d.y0) / view.zoom;
 		if (!d.moved && Math.hypot(dx, dy) < 3) return;
 		d.moved = true;
 		if (d.mode === 'move') {

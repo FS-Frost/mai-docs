@@ -27,6 +27,8 @@
 		[`${mod}+C / X / V`, k.copy],
 		[`${mod}+Shift+V`, k.pasteValues],
 		[`${mod}+F / ${mod}+H`, k.findSheet],
+		[`${mod}+P`, k.printSheet],
+		[`${mod} + / ${mod} - / ${mod}+0`, k.zoomSheet],
 		['Space / Alt+↓', k.validationKeys],
 		[`${mod}+A`, k.selectAll],
 		[`${mod}+Alt+O`, k.objects],

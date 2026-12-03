@@ -4,7 +4,7 @@
 	import * as A from '../../sheets/actions.ts';
 	import * as O from '../../sheets/objects.ts';
 	import { presetOf, type FmtPreset } from '../../sheets/format.ts';
-	import type { SheetView } from '../../sheets/view.svelte.ts';
+	import { ZOOM_STEPS, type SheetView } from '../../sheets/view.svelte.ts';
 	import { i18n, t } from '../../i18n/index.svelte.ts';
 	import ColorPicker from '../ColorPicker.svelte';
 	import Icon, { type IconName } from '../Icon.svelte';
@@ -70,6 +70,10 @@
 <div class="no-print flex items-center gap-0.5 overflow-x-auto border-b border-line bg-surface px-2 py-1 [scrollbar-width:thin] md:flex-wrap md:overflow-visible" role="toolbar" aria-label={t().doc.format}>
 	<button class="tb" title="{t().sheet.undo} (Ctrl+Z)" aria-label={t().sheet.undo} disabled={!book.canUndo} onclick={after(() => book.undo())}><Icon name="undo" /></button>
 	<button class="tb" title="{t().sheet.redo} (Ctrl+Y)" aria-label={t().sheet.redo} disabled={!book.canRedo} onclick={after(() => book.redo())}><Icon name="redo" /></button>
+	<span class="tb-sep"></span>
+	<select class="select w-20 shrink-0" aria-label={t().doc.zoom} title="{t().doc.zoom} (Ctrl + / Ctrl - / Ctrl+0)" value={String(view.zoom)} onchange={(e) => (view.setZoom(Number((e.currentTarget as HTMLSelectElement).value)), view.focusTick++)}>
+		{#each [...new Set([...ZOOM_STEPS, view.zoom])].sort((a, b) => a - b) as z (z)}<option value={String(z)}>{Math.round(z * 100)}%</option>{/each}
+	</select>
 	<span class="tb-sep"></span>
 	{@render btn({ icon: 'currency', label: t().sheet.fmtCurrency, run: () => A.setNumFmt(view, 'currency'), active: preset === 'currency' })}
 	{@render btn({ icon: 'percent', label: t().sheet.fmtPercent, run: () => A.setNumFmt(view, 'percent'), active: preset === 'percent' })}
