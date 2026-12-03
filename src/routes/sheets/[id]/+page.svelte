@@ -10,6 +10,7 @@
 	import SheetFindBar from '#lib/components/sheets/SheetFindBar.svelte';
 	import CleanupDialog from '#lib/components/sheets/CleanupDialog.svelte';
 	import ValidationPanel from '#lib/components/sheets/ValidationPanel.svelte';
+	import CondFormatPanel from '#lib/components/sheets/CondFormatPanel.svelte';
 	import ChartPanel from '#lib/components/charts/ChartPanel.svelte';
 	import { chartData, resolveRange } from '#lib/sheets/charts.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -134,6 +135,7 @@
 
 	let cleanup = $state<'dedupe' | 'split' | null>(null);
 	let validationOpen = $state(false);
+	let cfOpen = $state(false);
 	let findOpen = $state(false);
 	let replaceOpen = $state(false);
 	let findBar = $state<ReturnType<typeof SheetFindBar>>();
@@ -239,7 +241,7 @@
 			{/snippet}
 		</EditorHeader>
 		{#if view}
-			{#if !readonly}<SheetToolbar {view} oncleanup={(k) => (cleanup = k)} onvalidation={() => ((validationOpen = true), view && (view.editingChart = null))} />{/if}
+			{#if !readonly}<SheetToolbar {view} oncleanup={(k) => (cleanup = k)} onvalidation={() => ((validationOpen = true), (cfOpen = false), view && (view.editingChart = null))} oncondformat={() => ((cfOpen = true), (validationOpen = false), view && (view.editingChart = null))} />{/if}
 			{#if readonly}
 				<div class="no-print border-b border-warn/40 bg-warn/10 px-4 py-1.5 text-sm text-warn">{t().file.readOnlyDetail}</div>
 			{/if}
@@ -257,6 +259,9 @@
 						onshortcut={(e) => (view ? A.shortcut(view, e, readonly) : false)}
 					/>
 				</div>
+				{#if cfOpen && view && !editing}
+					<CondFormatPanel {view} onclose={() => ((cfOpen = false), view && view.focusTick++)} />
+				{/if}
 				{#if validationOpen && view && !editing}
 					<ValidationPanel {view} onclose={() => ((validationOpen = false), view && view.focusTick++)} />
 				{/if}
@@ -312,7 +317,8 @@
 			<div class="my-1 border-t border-line"></div>
 			<button class="menu-item" onclick={() => act(() => v.book.clear(v.sheet.id, v.ranges, 'contents'))}>{t().sheet.clearContents}</button>
 			<button class="menu-item" onclick={() => act(() => v.book.clear(v.sheet.id, v.ranges, 'formats'))}>{t().sheet.clearFormats}</button>
-			<button class="menu-item" onclick={() => act(() => (validationOpen = true))}>{t().validation.title}…</button>
+			<button class="menu-item" onclick={() => act(() => ((cfOpen = true), (validationOpen = false)))}>{t().cf.title}…</button>
+			<button class="menu-item" onclick={() => act(() => ((validationOpen = true), (cfOpen = false)))}>{t().validation.title}…</button>
 			{#if ctxMenu.kind === 'cell' && cellImg(v)}
 				{@const img = cellImg(v)!}
 				<div class="my-1 border-t border-line"></div>

@@ -156,7 +156,14 @@
 	function cached(key: number, r: number, c: number, filterBtn: boolean): CellBox {
 		const hit = cache.get(key);
 		if (hit && hit.filterBtn === filterBtn) return hit;
-		const b: CellBox = { key, r, c, x: cols.offset(c), y: rows.offset(r), w: cols.size(c), h: rows.size(r), d: book.display(sheet, r, c), filterBtn, img: sheet.cells.get(key)?.img, val: cellVal(r, c) };
+		let d = book.display(sheet, r, c);
+		// Conditional formatting overlays the cell's own style (fill, text color, bold/italic/underline/strike).
+		const cf = sheet.condFormats.length ? book.condStyle(sheet, r, c) : null;
+		if (cf) {
+			const extra = Object.fromEntries(Object.entries(cf).filter(([k, v]) => v !== undefined && k !== 'color'));
+			d = { ...d, color: cf.color ?? d.color, style: { ...d.style, ...extra } };
+		}
+		const b: CellBox = { key, r, c, x: cols.offset(c), y: rows.offset(r), w: cols.size(c), h: rows.size(r), d, filterBtn, img: sheet.cells.get(key)?.img, val: cellVal(r, c) };
 		cache.set(key, b);
 		return b;
 	}

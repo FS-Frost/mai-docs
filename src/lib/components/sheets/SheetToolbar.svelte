@@ -11,7 +11,7 @@
 	import Menu from '../Menu.svelte';
 	import { toast } from '../../client/toast.svelte.ts';
 
-	let { view, oncleanup, onvalidation }: { view: SheetView; oncleanup?: (kind: 'dedupe' | 'split') => void; onvalidation?: () => void } = $props();
+	let { view, oncleanup, onvalidation, oncondformat }: { view: SheetView; oncleanup?: (kind: 'dedupe' | 'split') => void; onvalidation?: () => void; oncondformat?: () => void } = $props();
 	const book = $derived(view.book);
 
 	const st = $derived(dep(book.rev, dep(view.active, view.styleHere)));
@@ -177,6 +177,7 @@
 	<Menu title={t().sheet.dataCleanup} triggerClass="tb gap-0">
 		{#snippet icon()}<Icon name="sparkle" />{/snippet}
 		{#snippet children(close)}
+			<button class="menu-item" onclick={() => (close(), oncondformat?.())}>{t().cf.title}…</button>
 			<button class="menu-item" onclick={() => (close(), onvalidation?.())}>{t().validation.title}…</button>
 			<div class="my-1 border-t border-line"></div>
 			<button class="menu-item" onclick={() => (close(), oncleanup?.('dedupe'))}>{t().sheet.removeDuplicates}…</button>

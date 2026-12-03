@@ -52,6 +52,12 @@ function forEachRuleRef(wb: Workbook, fn: (s: Sheet, get: () => string, set: (v:
 			if (r.kind === 'listRange') fn(s, () => r.range, (x) => (r.range = x));
 			else if (r.kind === 'formula') fn(s, () => r.f, (x) => (r.f = x));
 		}
+	for (const s of wb.sheets)
+		for (const cf of s.condFormats) {
+			if (cf.type !== 'single' || cf.cond.kind !== 'formula') continue;
+			const cond = cf.cond;
+			fn(s, () => cond.f, (x) => (cond.f = x));
+		}
 }
 
 function forEachFormula(wb: Workbook, fn: (s: Sheet, k: number, c: Cell) => void) {
@@ -159,6 +165,9 @@ export function insertOrDelete(wb: Workbook, sheetId: string, axis: 'row' | 'col
 	sheet.validations = sheet.validations
 		.map((v) => ({ ...v, ranges: v.ranges.map((g) => shiftRange(g, axis, at, count, kind)).filter((g): g is Range => !!g) }))
 		.filter((v) => v.ranges.length);
+	sheet.condFormats = sheet.condFormats
+		.map((cf) => ({ ...cf, ranges: cf.ranges.map((g) => shiftRange(g, axis, at, count, kind)).filter((g): g is Range => !!g) }))
+		.filter((cf) => cf.ranges.length);
 	const f = axis === 'row' ? 'rows' : 'cols';
 	if (sheet.freeze[f] > at) sheet.freeze[f] = kind === 'insert' ? sheet.freeze[f] + count : Math.max(at, sheet.freeze[f] - count);
 	const dim = axis === 'row' ? 'rows' : 'cols';
@@ -185,6 +194,10 @@ export function duplicateSheet(wb: Workbook, id: string, name: string) {
 	for (const o of copy.objects) {
 		o.id = crypto.randomUUID();
 		if (o.kind === 'chart') o.source.range = renameSheetInFormula(o.source.range, src.name, name);
+	}
+	for (const cf of copy.condFormats) {
+		cf.id = crypto.randomUUID();
+		if (cf.type === 'single' && cf.cond.kind === 'formula') cf.cond.f = renameSheetInFormula(cf.cond.f, src.name, name);
 	}
 	for (const v of copy.validations) {
 		v.id = crypto.randomUUID();

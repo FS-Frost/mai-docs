@@ -2,6 +2,7 @@
 import { cellKey, keyCol, keyRow, type Range } from './addr.ts';
 import { isErr, type Value } from './values.ts';
 import type { Validation } from './validation.ts';
+import type { CfRule } from './condformat.ts';
 
 export type BorderSide = { style: 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | 'double'; color?: string };
 
@@ -89,6 +90,8 @@ export type Sheet = {
 	hiddenCols: Set<number>;
 	/** Data validation rules (validation.ts); the last one covering a cell applies. */
 	validations: Validation[];
+	/** Conditional formatting rules in priority order (condformat.ts); the first that applies wins. */
+	condFormats: CfRule[];
 	/** Rows not shown = hiddenRows ∪ rows hidden by the filter. Derived (applyFilter); not persisted. */
 	hidden: Set<number>;
 	/** How many rows the filter hides (for the status). Derived. */
@@ -119,6 +122,7 @@ export type SheetJSON = {
 	hiddenRows?: number[];
 	hiddenCols?: number[];
 	validations?: Validation[];
+	condFormats?: CfRule[];
 };
 export type WorkbookContent = { v: 1; sheets: SheetJSON[]; active: string; styles: CellStyle[] };
 
@@ -136,6 +140,7 @@ export function newSheet(name: string, id: string = crypto.randomUUID()): Sheet 
 		hiddenRows: new Set(),
 		hiddenCols: new Set(),
 		validations: [],
+		condFormats: [],
 		hidden: new Set(),
 		objects: []
 	};
@@ -170,7 +175,8 @@ export function sheetToJSON(s: Sheet): SheetJSON {
 		objects: s.objects.length ? structuredClone(s.objects) : undefined,
 		hiddenRows: s.hiddenRows.size ? [...s.hiddenRows].sort((a, b) => a - b) : undefined,
 		hiddenCols: s.hiddenCols.size ? [...s.hiddenCols].sort((a, b) => a - b) : undefined,
-		validations: s.validations.length ? structuredClone(s.validations) : undefined
+		validations: s.validations.length ? structuredClone(s.validations) : undefined,
+		condFormats: s.condFormats.length ? structuredClone(s.condFormats) : undefined
 	};
 }
 
@@ -195,6 +201,7 @@ export function sheetFromJSON(j: SheetJSON): Sheet {
 		hiddenRows: new Set(j.hiddenRows ?? []),
 		hiddenCols: new Set(j.hiddenCols ?? []),
 		validations: j.validations ? structuredClone(j.validations) : [],
+		condFormats: j.condFormats ? structuredClone(j.condFormats) : [],
 		hidden: new Set(j.hiddenRows ?? [])
 	};
 }

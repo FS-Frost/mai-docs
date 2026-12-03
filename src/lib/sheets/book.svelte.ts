@@ -28,7 +28,8 @@ import * as ops from './ops.ts';
 import { resolveRange } from './charts.ts';
 import { quoteSheet } from './formula/parse.ts';
 import { isValid, validationAt, type Validation, type ValidationRule } from './validation.ts';
-import type { Value } from './values.ts';
+import { condMatches, inRanges, numbersIn, scaleColor, type CfRule, type CfStyle } from './condformat.ts';
+import { jsDateToSerial, type Value } from './values.ts';
 
 type Entry = { undo: () => void; redo: () => void; sheet: string };
 
@@ -269,6 +270,45 @@ export class Book {
 		apply(next);
 		this.push({ undo: () => apply(prev), redo: () => apply(next), sheet: sheetId });
 		this.bump();
+	}
+
+	// ---------- Conditional formatting ----------
+
+	/** Replaces the sheet's conditional formatting rules (one undo step). */
+	setCondFormats(sheetId: string, list: CfRule[]) {
+		this.meta(sheetId, (x) => x.condFormats, (x, v) => (x.condFormats = v), list);
+	}
+
+	private scaleCache = new Map<string, number[]>();
+	private scaleRev = -1;
+
+	/** Style the conditional formatting adds to (r, c), or null: the first rule that applies wins (Sheets). */
+	condStyle(s: Sheet, r: number, c: number): CfStyle | null {
+		if (!s.condFormats.length) return null;
+		if (this.scaleRev !== this.rev) {
+			this.scaleCache.clear();
+			this.scaleRev = this.rev;
+		}
+		const v = this.cell(s, r, c)?.v;
+		for (const rule of s.condFormats) {
+			if (!inRanges(rule.ranges, r, c)) continue;
+			if (rule.type === 'scale') {
+				let nums = this.scaleCache.get(rule.id);
+				if (!nums) this.scaleCache.set(rule.id, (nums = numbersIn(rule.ranges, (rr, cc) => this.cell(s, rr, cc)?.v)));
+				const fill = scaleColor(rule, v, nums);
+				if (fill) return { fill };
+				continue;
+			}
+			const top = rule.ranges[0];
+			const cond = rule.cond;
+			const ok = condMatches(cond, v, {
+				shown: this.text(s, r, c),
+				today: Math.floor(jsDateToSerial(new Date())),
+				evalFormula: () => (cond.kind === 'formula' ? this.engine.evalAt(s.id, r, c, shiftFormula(cond.f, r - top.r1, c - top.c1)) : null)
+			});
+			if (ok) return rule.style;
+		}
+		return null;
 	}
 
 	// ---------- Data validation ----------

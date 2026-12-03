@@ -1,13 +1,15 @@
 // .xlsx ⇄ workbook with exceljs (loaded on demand; browser build in the app, Node build in tests).
 // Supported: values, formulas (+ cached results), cell styles, number formats, merges, column widths, row heights,
 // frozen panes, autofilter range, several sheets, floating images and images in cells (exceljs), native charts
-// (xlsx-charts.ts), data validation (xlsx-validation.ts). Not supported (reported as lost): conditional formatting.
+// (xlsx-charts.ts), data validation (xlsx-validation.ts), conditional formatting (xlsx-condformat.ts; data bars, icon
+// sets and other Excel-only rules are reported as lost).
 import type * as ExcelNS from 'exceljs';
 import { a1, cellKey, keyCol, keyRow, parseRange, rangeA1, type Range } from '../addr.ts';
 import { DEFAULT_COL_W, DEFAULT_ROW_H, newSheet, styleIndex, uniqueSheetName, valueText, type BorderSide, type CellStyle, type Sheet, type Workbook, type WorkbookContent, toContent } from '../model.ts';
 import { addChartsToXlsx, axesOf, readChartsFromXlsx } from './xlsx-charts.ts';
 import { ERROR_CODES, isErr, serialToUtcDate, utcDateToSerial, type ErrorCode, type Value } from '../values.ts';
 import { readValidations, writeValidations } from './xlsx-validation.ts';
+import { readCondFormats, writeCondFormats } from './xlsx-condformat.ts';
 
 type ExcelJS = typeof ExcelNS;
 
@@ -228,7 +230,9 @@ export async function readXlsx(
 			/* older exceljs */
 		}
 		const anyWs = ws as unknown as { conditionalFormattings?: unknown[]; dataValidations?: { model?: Record<string, unknown> } };
-		if (anyWs.conditionalFormattings?.length) lost.add('conditional');
+		const cf = readCondFormats(anyWs.conditionalFormattings as Parameters<typeof readCondFormats>[0], fromExcelFormula);
+		s.condFormats = cf.rules;
+		if (cf.lossy) lost.add('conditional');
 		const dv = readValidations(anyWs.dataValidations?.model as Parameters<typeof readValidations>[0], fromExcelFormula);
 		s.validations = dv.list;
 		if (dv.lossy) lost.add('validations');
@@ -317,6 +321,7 @@ export async function writeXlsx(wb: Workbook, loadImage?: LoadImage, text?: (s: 
 		for (const m of s.merges) ws.mergeCells(m.r1 + 1, m.c1 + 1, m.r2 + 1, m.c2 + 1);
 		if (s.filter) ws.autoFilter = rangeA1(s.filter.range);
 		writeValidations(ws as unknown as Parameters<typeof writeValidations>[0], s, toExcelFormula);
+		writeCondFormats(ws as unknown as Parameters<typeof writeCondFormats>[0], s, toExcelFormula);
 		if (loadImage) await writeImages(x, ws, s, loadImage);
 	}
 	const out = new Uint8Array((await x.xlsx.writeBuffer()) as ArrayBuffer);
