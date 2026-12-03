@@ -83,8 +83,13 @@ export type Sheet = {
 	freeze: { rows: number; cols: number };
 	filter?: Filter;
 	objects: SheetObject[];
-	/** Derived from the filter; not persisted. */
+	/** Rows and columns hidden by the user (persisted). */
+	hiddenRows: Set<number>;
+	hiddenCols: Set<number>;
+	/** Rows not shown = hiddenRows ∪ rows hidden by the filter. Derived (applyFilter); not persisted. */
 	hidden: Set<number>;
+	/** How many rows the filter hides (for the status). Derived. */
+	filterHidden?: number;
 };
 
 export type Workbook = { sheets: Sheet[]; active: string; styles: CellStyle[] };
@@ -108,6 +113,8 @@ export type SheetJSON = {
 	freeze: { rows: number; cols: number };
 	filter?: Filter;
 	objects?: SheetObject[];
+	hiddenRows?: number[];
+	hiddenCols?: number[];
 };
 export type WorkbookContent = { v: 1; sheets: SheetJSON[]; active: string; styles: CellStyle[] };
 
@@ -122,6 +129,8 @@ export function newSheet(name: string, id: string = crypto.randomUUID()): Sheet 
 		rowHeights: new Map(),
 		merges: [],
 		freeze: { rows: 0, cols: 0 },
+		hiddenRows: new Set(),
+		hiddenCols: new Set(),
 		hidden: new Set(),
 		objects: []
 	};
@@ -153,7 +162,9 @@ export function sheetToJSON(s: Sheet): SheetJSON {
 		merges: s.merges.map((m) => ({ ...m })),
 		freeze: { ...s.freeze },
 		filter: s.filter ? structuredClone(s.filter) : undefined,
-		objects: s.objects.length ? structuredClone(s.objects) : undefined
+		objects: s.objects.length ? structuredClone(s.objects) : undefined,
+		hiddenRows: s.hiddenRows.size ? [...s.hiddenRows].sort((a, b) => a - b) : undefined,
+		hiddenCols: s.hiddenCols.size ? [...s.hiddenCols].sort((a, b) => a - b) : undefined
 	};
 }
 
@@ -175,7 +186,9 @@ export function sheetFromJSON(j: SheetJSON): Sheet {
 		freeze: { ...j.freeze },
 		filter: j.filter ? structuredClone(j.filter) : undefined,
 		objects: j.objects ? structuredClone(j.objects) : [],
-		hidden: new Set()
+		hiddenRows: new Set(j.hiddenRows ?? []),
+		hiddenCols: new Set(j.hiddenCols ?? []),
+		hidden: new Set(j.hiddenRows ?? [])
 	};
 }
 

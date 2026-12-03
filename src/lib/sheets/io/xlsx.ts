@@ -197,9 +197,15 @@ export async function readXlsx(
 		});
 		const colCount = Math.max(ws.columnCount, maxC);
 		for (let c = 1; c <= colCount; c++) {
-			const w = ws.getColumn(c).width;
-			if (w) s.colWidths.set(c - 1, Math.round(w * 7 + 5));
+			const col = ws.getColumn(c);
+			if (col.width) s.colWidths.set(c - 1, Math.round(col.width * 7 + 5));
+			if (col.hidden) s.hiddenCols.add(c - 1);
 		}
+		// Hidden columns may be empty (beyond columnCount): read every declared column.
+		for (const col of ws.columns ?? []) if (col?.hidden && col.number) s.hiddenCols.add(col.number - 1);
+		// Hidden rows may be empty (eachRow skips those): look rows up without creating them.
+		for (let r = 1; r <= ws.rowCount; r++) if (ws.findRow(r)?.hidden) s.hiddenRows.add(r - 1);
+		s.hidden = new Set(s.hiddenRows);
 		const merges = ((ws.model as unknown as { merges?: string[] }).merges ?? []) as string[];
 		for (const m of merges) {
 			const g = parseRange(m);
@@ -284,6 +290,13 @@ export async function writeXlsx(wb: Workbook, loadImage?: LoadImage, text?: (s: 
 		});
 		for (const [c, w] of s.colWidths) ws.getColumn(c + 1).width = Math.max(1, (w - 5) / 7);
 		for (const [r, h] of s.rowHeights) ws.getRow(r + 1).height = (h * 72) / 96;
+		for (const c of s.hiddenCols) ws.getColumn(c + 1).hidden = true;
+		for (const r of s.hiddenRows) {
+			const row = ws.getRow(r + 1);
+			row.hidden = true;
+			// exceljs drops rows without cells: an explicit height keeps an empty hidden row in the file.
+			if (!row.height) row.height = ((s.rowHeights.get(r) ?? DEFAULT_ROW_H) * 72) / 96;
+		}
 		for (const [k, cell] of s.cells) {
 			const xc = ws.getCell(keyRow(k) + 1, keyCol(k) + 1);
 			const v = cell.v;

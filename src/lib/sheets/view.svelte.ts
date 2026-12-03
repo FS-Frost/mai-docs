@@ -2,7 +2,7 @@
 // formula bar, the toolbar and the tabs.
 import { i18n } from '../i18n/index.svelte.ts';
 import { a1, cellKey, colName, keyCol, keyRow, MAX_COLS, MAX_ROWS, norm, parseA1, parseRefText, rangeA1, type Range } from './addr.ts';
-import type { Book } from './book.svelte.ts';
+import type { Book, PasteMode } from './book.svelte.ts';
 import { parseHTMLTable, parseTSV, toHTML, toTSV } from './clipboard.ts';
 import { editText } from './input.ts';
 import { hasContent, styleOf, type Cell, type CellStyle, type Sheet, type SheetObject } from './model.ts';
@@ -139,6 +139,14 @@ export class SheetView {
 		return n < 0 || n >= s.rows ? r : n;
 	}
 
+	/** Next visible column in a direction (skips columns hidden by the user). */
+	private stepCol(c: number, d: number) {
+		const s = this.sheet;
+		let n = c + d;
+		while (n >= 0 && n < s.cols && s.hiddenCols.has(n)) n += d;
+		return n < 0 || n >= s.cols ? c : n;
+	}
+
 	move(dr: number, dc: number, opts: { extend?: boolean; jump?: boolean } = {}) {
 		const s = this.sheet;
 		const from = opts.extend ? this.lastExtend : this.active;
@@ -154,7 +162,7 @@ export class SheetView {
 		if (opts.jump) ({ r, c } = this.jumpTarget(r, c, dr, dc));
 		else {
 			if (dr) r = this.stepRow(r, dr);
-			c = clamp(c + dc, 0, s.cols - 1);
+			if (dc) c = this.stepCol(c, dc);
 		}
 		this.select({ r, c }, { extend: opts.extend });
 		if (opts.extend) this.lastExtend = { r, c };
@@ -340,19 +348,28 @@ export class SheetView {
 		return { text, html: toHTML(htmlRows) };
 	}
 
-	paste(data: { text?: string; html?: string }, valuesOnly = false) {
+	/** Paste (Ctrl+V) or paste special. From this app: cells with formats/formulas; from others: text parsed like input. */
+	paste(data: { text?: string; html?: string }, mode: PasteMode = 'all', transpose = false) {
 		const s = this.sheet;
 		const at = { r: this.primary.r1, c: this.primary.c1 };
 		const clip = this.clip;
 		const norm = (t: string) => t.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+		const flip = <T>(g: T[][]): T[][] => (transpose ? Array.from({ length: Math.max(0, ...g.map((r) => r.length)) }, (_, c) => g.map((r) => r[c])) : g);
 		if (clip && data.text !== undefined && norm(data.text) === norm(clip.text)) {
-			this.book.pasteCells(s.id, at, clip.cells, { r: clip.range.r1, c: clip.range.c1 }, { valuesOnly, cutFrom: clip.cut ? { sheetId: clip.sheetId, range: clip.range } : undefined });
-			if (clip.cut) this.clip = null;
-			this.selectRange({ r1: at.r, c1: at.c, r2: at.r + clip.cells.length - 1, c2: at.c + (clip.cells[0]?.length ?? 1) - 1 }, at);
+			// A cut moves cells: paste special does not apply to it.
+			const cut = clip.cut && mode === 'all' && !transpose;
+			this.book.pasteCells(s.id, at, clip.cells, { r: clip.range.r1, c: clip.range.c1 }, { mode, transpose, cutFrom: cut ? { sheetId: clip.sheetId, range: clip.range } : undefined });
+			if (cut) this.clip = null;
+			const h = transpose ? (clip.cells[0]?.length ?? 1) : clip.cells.length;
+			const w = transpose ? clip.cells.length : (clip.cells[0]?.length ?? 1);
+			this.selectRange({ r1: at.r, c1: at.c, r2: at.r + h - 1, c2: at.c + w - 1 }, at);
 			return;
 		}
-		const grid = (data.html && parseHTMLTable(data.html)) || (data.text !== undefined ? parseTSV(data.text) : null);
-		if (!grid?.length) return;
+		// Formats only needs cells copied in this app.
+		if (mode === 'formats') return;
+		const raw = (data.html && parseHTMLTable(data.html)) || (data.text !== undefined ? parseTSV(data.text) : null);
+		if (!raw?.length) return;
+		const grid = flip(raw).map((r) => r.map((x) => x ?? ''));
 		this.book.pasteText(s.id, at, grid);
 		this.selectRange({ r1: at.r, c1: at.c, r2: at.r + grid.length - 1, c2: at.c + Math.max(...grid.map((r) => r.length)) - 1 }, at);
 	}

@@ -25,6 +25,8 @@
 		['Esc', k.cancel],
 		['Delete / Backspace', k.clear],
 		[`${mod}+C / X / V`, k.copy],
+		[`${mod}+Shift+V`, k.pasteValues],
+		[`${mod}+F / ${mod}+H`, k.findSheet],
 		[`${mod}+A`, k.selectAll],
 		[`${mod}+Alt+O`, k.objects],
 		['← ↑ → ↓ / Delete / Enter', k.objectMove],

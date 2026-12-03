@@ -7,11 +7,13 @@
 	import SheetToolbar from '#lib/components/sheets/SheetToolbar.svelte';
 	import SheetTabs from '#lib/components/sheets/SheetTabs.svelte';
 	import FilterMenu from '#lib/components/sheets/FilterMenu.svelte';
+	import SheetFindBar from '#lib/components/sheets/SheetFindBar.svelte';
+	import CleanupDialog from '#lib/components/sheets/CleanupDialog.svelte';
 	import ChartPanel from '#lib/components/charts/ChartPanel.svelte';
 	import { chartData, resolveRange } from '#lib/sheets/charts.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Menu from '#lib/components/Menu.svelte';
-	import { Book } from '#lib/sheets/book.svelte.ts';
+	import { Book, type PasteMode } from '#lib/sheets/book.svelte.ts';
 	import { SheetView } from '#lib/sheets/view.svelte.ts';
 	import * as A from '#lib/sheets/actions.ts';
 	import { sheetToCSV } from '#lib/sheets/io/csv.ts';
@@ -129,18 +131,32 @@
 		await exportAs('xlsx');
 	}
 
+	let cleanup = $state<'dedupe' | 'split' | null>(null);
+	let findOpen = $state(false);
+	let replaceOpen = $state(false);
+	let findBar = $state<ReturnType<typeof SheetFindBar>>();
+
 	function onKey(e: KeyboardEvent) {
-		if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+		const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+		const k = e.key.toLowerCase();
+		if (mod && k === 's') {
 			e.preventDefault();
 			void save();
+		} else if (mod && (k === 'f' || k === 'h') && view) {
+			// Find (Ctrl+F) / find and replace (Ctrl+H) instead of the browser's own.
+			e.preventDefault();
+			if (view.edit) view.commit();
+			replaceOpen = k === 'h' && !readonly ? true : findOpen ? replaceOpen : false;
+			findOpen = true;
+			findBar?.focus();
 		}
 	}
 
-	async function clipboardAction(kind: 'cut' | 'copy' | 'paste' | 'pasteValues') {
+	async function clipboardAction(kind: 'cut' | 'copy' | 'paste' | PasteMode | 'transpose') {
 		if (!view) return;
 		ctxMenu = null;
 		try {
-			if (kind === 'paste' || kind === 'pasteValues') {
+			if (kind !== 'cut' && kind !== 'copy') {
 				let text: string | undefined;
 				let html: string | undefined;
 				try {
@@ -152,7 +168,7 @@
 				} catch {
 					text = await navigator.clipboard.readText();
 				}
-				view.paste({ text, html }, kind === 'pasteValues');
+				view.paste({ text, html }, kind === 'paste' || kind === 'transpose' ? 'all' : kind, kind === 'transpose');
 			} else {
 				const { text, html } = view.copy(kind === 'cut');
 				try {
@@ -172,6 +188,20 @@
 		const { r, c } = v.active;
 		const prev = v.book.cell(v.sheet, r, c);
 		v.book.setCells(v.sheet.id, [[r * 16384 + c, { ...prev, img }]]);
+	}
+
+	/** User-hidden rows/columns inside the selected span (selecting B:D shows a hidden C). */
+	function hiddenBetween(v: SheetView, axis: 'row' | 'col', sel: number[]) {
+		const set = axis === 'row' ? v.sheet.hiddenRows : v.sheet.hiddenCols;
+		if (!sel.length || !set.size) return [];
+		const lo = Math.min(...sel);
+		const hi = Math.max(...sel);
+		return [...set].filter((i) => i >= lo && i <= hi);
+	}
+
+	function hideShow(v: SheetView, axis: 'row' | 'col', indices: number[], hide: boolean) {
+		const list = [...indices];
+		act(() => v.book.setHidden(v.sheet.id, axis, list, hide));
 	}
 
 	function act(fn: () => void) {
@@ -207,13 +237,16 @@
 			{/snippet}
 		</EditorHeader>
 		{#if view}
-			{#if !readonly}<SheetToolbar {view} />{/if}
+			{#if !readonly}<SheetToolbar {view} oncleanup={(k) => (cleanup = k)} />{/if}
 			{#if readonly}
 				<div class="no-print border-b border-warn/40 bg-warn/10 px-4 py-1.5 text-sm text-warn">{t().file.readOnlyDetail}</div>
 			{/if}
 			<FormulaBar {view} {readonly} />
 			<div class="flex min-h-0 flex-1">
-				<div class="flex min-w-0 flex-1 flex-col">
+				<div class="relative flex min-w-0 flex-1 flex-col">
+					{#if findOpen}
+						<SheetFindBar bind:this={findBar} {view} {readonly} bind:replace={replaceOpen} onclose={() => ((findOpen = false), view && view.focusTick++)} />
+					{/if}
 					<Grid
 						{view}
 						{readonly}
@@ -254,7 +287,11 @@
 		<button class="menu-item" disabled={readonly} onclick={() => clipboardAction('cut')}>{t().sheet.cut}<span class="ml-auto text-xs text-faint">Ctrl+X</span></button>
 		<button class="menu-item" onclick={() => clipboardAction('copy')}>{t().sheet.copy}<span class="ml-auto text-xs text-faint">Ctrl+C</span></button>
 		<button class="menu-item" disabled={readonly} onclick={() => clipboardAction('paste')}>{t().sheet.paste}<span class="ml-auto text-xs text-faint">Ctrl+V</span></button>
-		<button class="menu-item" disabled={readonly} onclick={() => clipboardAction('pasteValues')}>{t().sheet.pasteValues}</button>
+		<div class="px-3 pt-1 pb-0.5 text-xs text-faint">{t().sheet.pasteSpecial}</div>
+		<button class="menu-item !pl-6" disabled={readonly} onclick={() => clipboardAction('values')}>{t().sheet.pasteValues}<span class="ml-auto text-xs text-faint">Ctrl+Shift+V</span></button>
+		<button class="menu-item !pl-6" disabled={readonly} onclick={() => clipboardAction('formats')}>{t().sheet.pasteFormats}</button>
+		<button class="menu-item !pl-6" disabled={readonly} onclick={() => clipboardAction('formulas')}>{t().sheet.pasteFormulas}</button>
+		<button class="menu-item !pl-6" disabled={readonly} onclick={() => clipboardAction('transpose')}>{t().sheet.pasteTranspose}</button>
 		{#if !readonly}
 			<div class="my-1 border-t border-line"></div>
 			{#if ctxMenu.kind !== 'col'}
@@ -285,8 +322,22 @@
 			{#if ctxMenu.kind === 'col'}
 				<button class="menu-item" onclick={() => act(() => v.book.resize(v.sheet.id, 'col', v.indices('col'), undefined))}>{t().sheet.autofit}</button>
 			{/if}
+			{#if ctxMenu?.kind === 'row' || ctxMenu?.kind === 'col'}
+				<!-- ctxMenu becomes null while an item runs: read it defensively. -->
+				{@const axis = ctxMenu?.kind === 'col' ? 'col' : 'row'}
+				{@const sel = v.indices(axis)}
+				{@const hiddenIn = hiddenBetween(v, axis, sel)}
+				<div class="my-1 border-t border-line"></div>
+				<!-- {@const} values are re-read lazily and act() clears ctxMenu: capture them before. -->
+				<button class="menu-item" onclick={() => hideShow(v, axis, sel, true)}>{axis === 'row' ? t().sheet.hideRows : t().sheet.hideCols}</button>
+				{#if hiddenIn.length}<button class="menu-item" onclick={() => hideShow(v, axis, hiddenIn, false)}>{axis === 'row' ? t().sheet.showRows : t().sheet.showCols}</button>{/if}
+			{/if}
 		{/if}
 	</div>
+{/if}
+
+{#if cleanup && view}
+	<CleanupDialog {view} kind={cleanup} onclose={() => ((cleanup = null), view && view.focusTick++)} />
 {/if}
 
 {#if filterMenu && view}

@@ -36,9 +36,10 @@ export function matchesCond(v: Value, text: string, op: CondOp, raw: string): bo
 	return true;
 }
 
-/** Recomputes sheet.hidden from sheet.filter. `text(v, cell)` = displayed text (for value lists). */
+/** Recomputes sheet.hidden = rows hidden by the user ∪ rows the filter hides. `text(v, cell)` = displayed text. */
 export function applyFilter(sheet: Sheet, text: (r: number, c: number) => string) {
-	sheet.hidden = new Set();
+	sheet.hidden = new Set(sheet.hiddenRows);
+	sheet.filterHidden = 0;
 	const f = sheet.filter;
 	if (!f) return;
 	const cols = Object.entries(f.criteria).filter(([, cr]) => cr.values || cr.cond);
@@ -49,6 +50,7 @@ export function applyFilter(sheet: Sheet, text: (r: number, c: number) => string
 			const v = sheet.cells.get(cellKey(r, col))?.v;
 			if (!matchesCriterion(v, text(r, col), cr)) {
 				sheet.hidden.add(r);
+				sheet.filterHidden++;
 				break;
 			}
 		}

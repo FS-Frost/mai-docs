@@ -31,6 +31,9 @@ type Entry = { undo: () => void; redo: () => void; sheet: string };
 
 const HISTORY = 200;
 
+/** Paste special: everything, values only, formats only, formulas only. */
+export type PasteMode = 'all' | 'values' | 'formats' | 'formulas';
+
 export type Display = { text: string; align: 'left' | 'center' | 'right'; color?: string; style: CellStyle };
 
 export class Book {
@@ -137,7 +140,7 @@ export class Book {
 	}
 
 	private bump(changed = true) {
-		for (const s of this.wb.sheets) if (s.filter) this.refilter(s);
+		for (const s of this.wb.sheets) if (s.filter || s.hiddenRows.size || s.hidden.size) this.refilter(s);
 		untrack(() => this.rev++);
 		if (changed) this.onChange();
 	}
@@ -263,6 +266,20 @@ export class Book {
 		apply(next);
 		this.push({ undo: () => apply(prev), redo: () => apply(next), sheet: sheetId });
 		this.bump();
+	}
+
+	/** Hides or shows rows/columns (one undo step). */
+	setHidden(sheetId: string, axis: 'row' | 'col', indices: number[], hide: boolean) {
+		const s = this.sheet(sheetId);
+		if (!s || !indices.length) return;
+		const key = axis === 'row' ? 'hiddenRows' : 'hiddenCols';
+		const next = new Set(s[key]);
+		for (const i of indices) {
+			if (hide) next.add(i);
+			else next.delete(i);
+		}
+		if (next.size === s[key].size && indices.every((i) => s[key].has(i) === hide)) return;
+		this.meta(sheetId, (x) => [...x[key]], (x, v) => (x[key] = new Set(v)), [...next]);
 	}
 
 	resize(sheetId: string, axis: 'row' | 'col', indices: number[], size: number | undefined) {
@@ -454,25 +471,43 @@ export class Book {
 	}
 
 	/** Moves (cut/paste) or copies cell contents with formula shifting. */
-	pasteCells(sheetId: string, at: { r: number; c: number }, grid: (Cell | undefined)[][], origin: { r: number; c: number } | null, opts: { valuesOnly?: boolean; cutFrom?: { sheetId: string; range: Range } } = {}) {
+	/**
+	 * Pastes copied cells at `at`. mode: all, values (keep target formats), formats (keep target contents), formulas
+	 * (formulas and values, keep target formats). transpose swaps rows and columns. Relative references move by the
+	 * distance between each cell's source and destination (not on cut, like Excel).
+	 */
+	pasteCells(
+		sheetId: string,
+		at: { r: number; c: number },
+		grid: (Cell | undefined)[][],
+		origin: { r: number; c: number } | null,
+		opts: { mode?: PasteMode; transpose?: boolean; cutFrom?: { sheetId: string; range: Range } } = {}
+	) {
 		const s = this.sheet(sheetId);
 		if (!s) return;
+		const mode = opts.mode ?? 'all';
 		const changes: ops.CellChange[] = [];
 		const cutChanges: ops.CellChange[] = [];
 		if (opts.cutFrom) {
 			const g = opts.cutFrom.range;
 			for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) cutChanges.push([cellKey(r, c), undefined]);
 		}
-		grid.forEach((row, dr) =>
-			row.forEach((cell, dc) => {
+		grid.forEach((row, sr) =>
+			row.forEach((cell, sc) => {
+				const [dr, dc] = opts.transpose ? [sc, sr] : [sr, sc];
 				const r = at.r + dr;
 				const c = at.c + dc;
-				if (!cell) {
-					changes.push([cellKey(r, c), undefined]);
-					return;
+				const prev = this.cell(s, r, c);
+				const shifted = (f: string) => (origin && !opts.cutFrom ? shiftFormula(f, r - (origin.r + sr), c - (origin.c + sc)) : f);
+				let out: Cell | undefined;
+				if (mode === 'formats') out = prev || cell?.s ? { ...prev, s: cell?.s } : undefined;
+				else if (!cell) out = mode === 'all' ? undefined : prev?.s ? { s: prev.s } : undefined;
+				else if (mode === 'values') out = { v: cell.v, s: prev?.s };
+				else if (mode === 'formulas') out = cell.f ? { f: shifted(cell.f), v: cell.v, s: prev?.s } : { v: cell.v, s: prev?.s };
+				else {
+					out = { ...cell };
+					if (cell.f) out.f = shifted(cell.f);
 				}
-				const out: Cell = opts.valuesOnly ? { v: cell.v, s: this.cell(s, r, c)?.s } : { ...cell };
-				if (!opts.valuesOnly && cell.f && origin && !opts.cutFrom) out.f = shiftFormula(cell.f, r - (origin.r + dr), c - (origin.c + dc));
 				changes.push([cellKey(r, c), out]);
 			})
 		);

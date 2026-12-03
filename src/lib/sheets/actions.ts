@@ -2,8 +2,13 @@
 import { i18n, t } from '../i18n/index.svelte.ts';
 import { toast } from '../client/toast.svelte.ts';
 import { changeDecimals, presetCode, type FmtPreset } from './format.ts';
-import { usedRange, type BorderSide, type CellStyle } from './model.ts';
+import { hasContent, usedRange, type BorderSide, type CellStyle } from './model.ts';
 import type { SheetView } from './view.svelte.ts';
+import { cellKey } from './addr.ts';
+import { duplicateRows, resolveSeparator, splitText, trimSpaces, type Separator } from './cleanup.ts';
+import { shiftFormula } from './formula/refs.ts';
+import type { CellChange } from './ops.ts';
+import type { Value } from './values.ts';
 
 export type BorderPreset = 'all' | 'outer' | 'top' | 'bottom' | 'left' | 'right' | 'none';
 
@@ -171,4 +176,101 @@ export function shortcut(v: SheetView, e: KeyboardEvent, readonly: boolean): boo
 		return true;
 	}
 	return false;
+}
+
+// ---------- Data cleanup ----------
+
+/** Range the cleanup commands work on: the selection, or the data block around the cursor. */
+/**
+ * Range the cleanup commands work on: the selection, or — with a single cell selected — the block of filled cells
+ * around it (Excel's current region: grows while a neighbouring row/column has content).
+ */
+export function cleanupRange(v: SheetView) {
+	const g = v.primary;
+	const s = v.sheet;
+	if (g.r1 !== g.r2 || g.c1 !== g.c2) return v.book.clampRanges(s, [g])[0];
+	const filled = (r: number, c: number) => r >= 0 && c >= 0 && hasContent(s.cells.get(cellKey(r, c)));
+	const box = { r1: g.r1, c1: g.c1, r2: g.r2, c2: g.c2 };
+	const anyIn = (r1: number, c1: number, r2: number, c2: number) => {
+		for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (filled(r, c)) return true;
+		return false;
+	};
+	for (let grew = true; grew; ) {
+		grew = false;
+		if (box.r1 > 0 && anyIn(box.r1 - 1, box.c1 - 1, box.r1 - 1, box.c2 + 1)) (box.r1--, (grew = true));
+		if (anyIn(box.r2 + 1, box.c1 - 1, box.r2 + 1, box.c2 + 1)) (box.r2++, (grew = true));
+		if (box.c1 > 0 && anyIn(box.r1 - 1, box.c1 - 1, box.r2 + 1, box.c1 - 1)) (box.c1--, (grew = true));
+		if (anyIn(box.r1 - 1, box.c2 + 1, box.r2 + 1, box.c2 + 1)) (box.c2++, (grew = true));
+	}
+	return box;
+}
+
+/** Whether the first row of the data looks like a header (default of the "has header" checkbox). */
+export const guessHeader = (v: SheetView) => {
+	const g = cleanupRange(v);
+	return g.r2 > g.r1 && hasHeader(v, g);
+};
+
+/**
+ * Removes rows of the range that repeat an earlier row on `cols` (absolute column indices); the rest move up
+ * inside the range (cells outside it stay, like Sheets). Returns how many rows were removed.
+ */
+export function removeDuplicates(v: SheetView, cols: number[], header: boolean): number {
+	const s = v.sheet;
+	const g = cleanupRange(v);
+	const first = g.r1 + (header ? 1 : 0);
+	if (!cols.length || first > g.r2) return 0;
+	const rows: (Value | undefined)[][] = [];
+	for (let r = first; r <= g.r2; r++) rows.push(cols.map((c) => v.book.cell(s, r, c)?.v));
+	const dup = new Set(duplicateRows(rows));
+	if (!dup.size) return 0;
+	const kept: number[] = [];
+	for (let i = 0; i < rows.length; i++) if (!dup.has(i)) kept.push(first + i);
+	const changes: CellChange[] = [];
+	for (let i = 0; first + i <= g.r2; i++) {
+		const to = first + i;
+		const from = kept[i];
+		for (let c = g.c1; c <= g.c2; c++) {
+			const cell = from === undefined ? undefined : v.book.cell(s, from, c);
+			if (from === to) continue;
+			changes.push([cellKey(to, c), cell ? { ...cell, f: cell.f ? shiftFormula(cell.f, to - from, 0) : undefined } : undefined]);
+		}
+	}
+	v.book.setCells(s.id, changes);
+	return dup.size;
+}
+
+/** Splits text cells of the selected column into the columns to the right (parts parsed like typed input). */
+export function splitToColumns(v: SheetView, sep: Separator): number {
+	const s = v.sheet;
+	const g = { ...cleanupRange(v) };
+	if (v.primary.c1 === v.primary.c2) g.c1 = g.c2 = v.primary.c1;
+	const texts: { r: number; text: string }[] = [];
+	for (let r = g.r1; r <= g.r2; r++) {
+		const val = v.book.cell(s, r, g.c1)?.v;
+		if (typeof val === 'string' && val) texts.push({ r, text: val });
+	}
+	const sp = resolveSeparator(sep, texts.map((x) => x.text));
+	const parts = texts.map((x) => ({ r: x.r, parts: splitText(x.text, sp) })).filter((x) => x.parts.length > 1);
+	if (!parts.length) return 0;
+	v.book.group(s.id, () => {
+		for (const x of parts) v.book.pasteText(s.id, { r: x.r, c: g.c1 }, [x.parts]);
+	});
+	return parts.length;
+}
+
+/** Trims leading/trailing spaces and collapses repeated ones in the text cells of the selection. */
+export function trimSelection(v: SheetView): number {
+	const s = v.sheet;
+	const changes: CellChange[] = [];
+	for (const g of v.book.clampRanges(s, v.ranges))
+		for (let r = g.r1; r <= g.r2; r++)
+			for (let c = g.c1; c <= g.c2; c++) {
+				const cell = v.book.cell(s, r, c);
+				if (!cell || cell.f || typeof cell.v !== 'string') continue;
+				const t2 = trimSpaces(cell.v);
+				if (t2 !== cell.v) changes.push([cellKey(r, c), { ...cell, v: t2 }]);
+			}
+	v.book.setCells(s.id, changes);
+	return changes.length;
 }

@@ -9,8 +9,9 @@
 	import ColorPicker from '../ColorPicker.svelte';
 	import Icon, { type IconName } from '../Icon.svelte';
 	import Menu from '../Menu.svelte';
+	import { toast } from '../../client/toast.svelte.ts';
 
-	let { view }: { view: SheetView } = $props();
+	let { view, oncleanup }: { view: SheetView; oncleanup?: (kind: 'dedupe' | 'split') => void } = $props();
 	const book = $derived(view.book);
 
 	const st = $derived(dep(book.rev, dep(view.active, view.styleHere)));
@@ -173,5 +174,21 @@
 	{@render btn({ icon: 'sortAsc', label: t().sheet.sortAsc, run: () => A.sort(view, false) })}
 	{@render btn({ icon: 'sortDesc', label: t().sheet.sortDesc, run: () => A.sort(view, true) })}
 	{@render btn({ icon: 'filter', label: sheet.filter ? t().sheet.removeFilter : t().sheet.filter, run: () => A.toggleFilter(view), active: !!sheet.filter })}
+	<Menu title={t().sheet.dataCleanup} triggerClass="tb gap-0">
+		{#snippet icon()}<Icon name="sparkle" />{/snippet}
+		{#snippet children(close)}
+			<button class="menu-item" onclick={() => (close(), oncleanup?.('dedupe'))}>{t().sheet.removeDuplicates}…</button>
+			<button class="menu-item" onclick={() => (close(), oncleanup?.('split'))}>{t().sheet.splitText}…</button>
+			<button
+				class="menu-item"
+				onclick={() => {
+					close();
+					const n = A.trimSelection(view);
+					toast.success(t().sheet.trimmed(n));
+					view.focusTick++;
+				}}>{t().sheet.trimSpaces}</button
+			>
+		{/snippet}
+	</Menu>
 	{@render btn({ icon: 'clear', label: t().sheet.clearFormats, run: () => book.clear(sheet.id, view.ranges, 'formats') })}
 </div>

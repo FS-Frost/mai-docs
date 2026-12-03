@@ -109,8 +109,8 @@
 			<span>{t().sheet.count}: <b class="font-medium text-fg">{stats.count}</b></span>
 		</div>
 	{/if}
-	{#if dep(book.rev, book.active.hidden.size)}
-		<div class="hidden shrink-0 items-center px-3 text-xs text-accent sm:flex">{t().sheet.hiddenByFilter(book.active.hidden.size)}</div>
+	{#if dep(book.rev, book.active.filterHidden)}
+		<div class="hidden shrink-0 items-center px-3 text-xs text-accent sm:flex">{t().sheet.hiddenByFilter(book.active.filterHidden ?? 0)}</div>
 	{/if}
 </div>
 

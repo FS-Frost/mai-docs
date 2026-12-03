@@ -58,6 +58,10 @@ function shiftMap<T>(m: Map<number, T>, at: number, count: number, kind: 'insert
 	return out;
 }
 
+function shiftSet(s: Set<number>, at: number, count: number, kind: 'insert' | 'delete') {
+	return new Set(shiftMap(new Map([...s].map((i) => [i, true])), at, count, kind).keys());
+}
+
 function shiftRange(g: Range, axis: 'row' | 'col', at: number, count: number, kind: 'insert' | 'delete'): Range | null {
 	const [lo, hi] = axis === 'row' ? [g.r1, g.r2] : [g.c1, g.c2];
 	let nlo = lo;
@@ -100,8 +104,13 @@ export function insertOrDelete(wb: Workbook, sheetId: string, axis: 'row' | 'col
 	}
 	sheet.cells = cells;
 	// 3. Sizes, merges, freeze, filter, dimensions.
-	if (axis === 'row') sheet.rowHeights = shiftMap(sheet.rowHeights, at, count, kind);
-	else sheet.colWidths = shiftMap(sheet.colWidths, at, count, kind);
+	if (axis === 'row') {
+		sheet.rowHeights = shiftMap(sheet.rowHeights, at, count, kind);
+		sheet.hiddenRows = shiftSet(sheet.hiddenRows, at, count, kind);
+	} else {
+		sheet.colWidths = shiftMap(sheet.colWidths, at, count, kind);
+		sheet.hiddenCols = shiftSet(sheet.hiddenCols, at, count, kind);
+	}
 	sheet.merges = sheet.merges.map((m) => shiftRange(m, axis, at, count, kind)).filter((m): m is Range => !!m && (m.r1 !== m.r2 || m.c1 !== m.c2));
 	if (sheet.filter) {
 		const r = shiftRange(sheet.filter.range, axis, at, count, kind);

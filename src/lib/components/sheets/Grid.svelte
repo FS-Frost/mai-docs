@@ -62,8 +62,21 @@
 	const cols = $derived.by(() => {
 		void book.rev;
 		const sizes = live?.axis === 'col' ? new Map(sheet.colWidths).set(live.index, live.size) : sheet.colWidths;
-		return new Axis(sheet.cols, DEFAULT_COL_W, sizes);
+		return new Axis(sheet.cols, DEFAULT_COL_W, sizes, sheet.hiddenCols);
 	});
+	/** User-hidden indices right before visible index i (or, for the last visible one, right after it). */
+	function hiddenRunBefore(axis: 'row' | 'col', i: number): number[] | null {
+		const set = axis === 'col' ? sheet.hiddenCols : sheet.hiddenRows;
+		if (!set.size || set.has(i)) return null;
+		const run: number[] = [];
+		for (let j = i - 1; j >= 0 && set.has(j); j--) run.unshift(j);
+		if (!run.length) {
+			const n = axis === 'col' ? sheet.cols : sheet.rows;
+			for (let j = i + 1; j < n && set.has(j); j++) run.push(j);
+			if (!run.length || run[run.length - 1] !== n - 1) return null;
+		}
+		return run;
+	}
 	const fr = $derived(Math.min(sheet.freeze.rows, sheet.rows - 1));
 	const fc = $derived(Math.min(sheet.freeze.cols, sheet.cols - 1));
 	const fh = $derived(rows.offset(fr));
@@ -548,7 +561,7 @@
 	function down(e: PointerEvent) {
 		if (e.button === 2) return; // context menu handles it
 		const target = e.target as HTMLElement;
-		if (target.closest('[data-filter-btn]') || target.closest('[data-add-rows]') || target.closest('[data-fn-list]') || target.closest('[data-object]')) return;
+		if (target.closest('[data-filter-btn]') || target.closest('[data-add-rows]') || target.closest('[data-unhide]') || target.closest('[data-fn-list]') || target.closest('[data-object]')) return;
 		view.object = null;
 		const h = hit(e.clientX, e.clientY);
 		if (h.area === 'none') return;
@@ -825,6 +838,8 @@
 		if (e.isComposing) return;
 		const mod = e.ctrlKey || e.metaKey;
 		const editing = view.edit;
+		// Ctrl+Shift+V = paste values only (Sheets); the paste event that follows can't tell Shift apart.
+		pasteValuesNext = !editing && mod && e.shiftKey && e.key.toLowerCase() === 'v';
 		// Ctrl+Alt+O: keyboard access to floating objects (cycles through them and scrolls to the one selected).
 		if (!editing && mod && e.altKey && e.key.toLowerCase() === 'o') {
 			e.preventDefault();
@@ -1025,12 +1040,32 @@
 			void insertImages(view, files);
 			return;
 		}
-		view.paste({ text, html: e.clipboardData?.getData('text/html') || undefined });
+		view.paste({ text, html: e.clipboardData?.getData('text/html') || undefined }, pasteValuesNext ? 'values' : 'all');
+		pasteValuesNext = false;
 	}
+	let pasteValuesNext = false;
 
 	const clipRect = $derived(view.clip && view.clip.sheetId === sheet.id ? rectOf(view.clip.range) : null);
 	const atBottom = $derived(sy + vh >= HH + rows.total + EXTRA - 4);
 </script>
+
+{#snippet unhide(axis: 'row' | 'col', i: number)}
+	<!-- Arrows on the boundary where user-hidden rows/columns are (like Sheets); click shows them again. -->
+	{@const run = hiddenRunBefore(axis, i)}
+	{#if run}
+		{@const ax = axis === 'col' ? cols : rows}
+		{@const at = run[0] < i ? ax.offset(i) : ax.offset(i) + ax.size(i)}
+		<button
+			data-unhide
+			class="absolute z-10 grid place-items-center rounded-sm border border-line bg-surface text-[9px] leading-none text-muted shadow-sm hover:text-accent"
+			style={axis === 'col' ? `left:${at - 8}px;top:${HH / 2 - 7}px;width:16px;height:14px` : `top:${at - 7}px;left:${HW / 2 - 8}px;width:16px;height:14px`}
+			title={t().sheet.unhide(run.length)}
+			aria-label={t().sheet.unhide(run.length)}
+			disabled={readonly}
+			onclick={() => book.setHidden(sheet.id, axis, run, false)}>{axis === 'col' ? '◂▸' : '▴▾'}</button
+		>
+	{/if}
+{/snippet}
 
 {#snippet cellList(list: CellBox[])}
 	{#each list as b (b.key)}
@@ -1135,6 +1170,7 @@
 								>
 									{colName(c)}
 								</div>
+								{@render unhide('col', c)}
 							{/each}
 						</div>
 					</div>
@@ -1151,6 +1187,7 @@
 								>
 									{r + 1}
 								</div>
+								{@render unhide('row', r)}
 							{/each}
 							{#if hp.id === 'br'}
 								<div class="absolute left-0 flex items-center" style="top:{rows.total}px;height:{EXTRA}px">
