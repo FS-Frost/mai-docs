@@ -2,6 +2,7 @@
 	import type { SheetView } from '../../sheets/view.svelte.ts';
 	import { t } from '../../i18n/index.svelte.ts';
 	import Icon from '../Icon.svelte';
+	import { toggleAbsolute } from '../../sheets/formula/absolute.ts';
 
 	let { view, readonly = false }: { view: SheetView; readonly?: boolean } = $props();
 
@@ -37,6 +38,23 @@
 
 	function onKey(e: KeyboardEvent) {
 		if (e.isComposing) return;
+		if (e.key === 'F4' && input) {
+			// Excel / Sheets: cycle the reference at the caret A1 → $A$1 → A$1 → $A1.
+			e.preventDefault();
+			if (readonly || !input.value.startsWith('=')) return;
+			const r = toggleAbsolute(input.value, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length);
+			if (!r) return;
+			if (!view.edit) view.startEdit(r.text, 'edit', 'bar');
+			else {
+				view.edit.text = r.text;
+				view.edit.from = 'bar';
+			}
+			input.value = r.text;
+			input.setSelectionRange(r.from, r.to);
+			const el = input;
+			queueMicrotask(() => el.setSelectionRange(r.from, r.to));
+			return;
+		}
 		if (e.key === 'Enter' && !e.altKey) {
 			e.preventDefault();
 			if (e.ctrlKey || e.metaKey) view.commitAll();

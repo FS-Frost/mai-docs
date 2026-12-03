@@ -636,6 +636,7 @@ const es: Dict = {
 			jump: 'Saltar al borde de los datos',
 			select: 'Ampliar la selección',
 			edit: 'Editar celda (o simplemente empieza a escribir)',
+			absRef: 'Al editar una fórmula: alterna la referencia del cursor A1 → $A$1 → A$1 → $A1',
 			commit: 'Confirmar y bajar / ir a la derecha',
 			cancel: 'Cancelar la edición',
 			clear: 'Borrar celdas',

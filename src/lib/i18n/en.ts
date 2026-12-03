@@ -637,6 +637,7 @@ const en = {
 			jump: 'Jump to edge of data',
 			select: 'Extend selection',
 			edit: 'Edit cell (or just start typing)',
+			absRef: 'While editing a formula: cycle the reference at the cursor A1 → $A$1 → A$1 → $A1',
 			commit: 'Confirm and move down / right',
 			cancel: 'Cancel editing',
 			clear: 'Clear cells',

@@ -20,6 +20,7 @@
 		[`${mod}+←↑→↓`, k.jump],
 		['Shift+←↑→↓', k.select],
 		['F2 / Enter', k.edit],
+		['F4', k.absRef],
 		['Enter / Tab', k.commit],
 		['Esc', k.cancel],
 		['Delete / Backspace', k.clear],

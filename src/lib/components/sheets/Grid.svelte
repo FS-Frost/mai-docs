@@ -16,6 +16,7 @@
 	import { formulaRefs } from '../../sheets/formula/refs.ts';
 	import { FUNCTION_NAMES, isKnownFunction } from '../../sheets/formula/functions.ts';
 	import { fnCanonical, fnNameFor } from '../../sheets/formula/locale.ts';
+	import { toggleAbsolute } from '../../sheets/formula/absolute.ts';
 	import { callAt, signature, signatureParts } from '../../sheets/formula/signatures.ts';
 	import { Axis } from '../../sheets/layout.ts';
 	import { DEFAULT_COL_W, DEFAULT_ROW_H, sheetByName, type CellStyle } from '../../sheets/model.ts';
@@ -846,6 +847,18 @@
 			if (fnQuery && e.key === 'Tab') {
 				e.preventDefault();
 				acceptFn(fnQuery.list[fnIndex]);
+				return;
+			}
+			if (e.key === 'F4') {
+				// Excel / Sheets: cycle the reference at the caret A1 → $A$1 → A$1 → $A1.
+				e.preventDefault();
+				const r = sink && editing.text.startsWith('=') ? toggleAbsolute(sink.value, sink.selectionStart ?? sink.value.length, sink.selectionEnd ?? sink.value.length) : null;
+				if (r && sink) {
+					editing.text = r.text;
+					sink.value = r.text;
+					sink.setSelectionRange(r.from, r.to);
+					trackCaret();
+				}
 				return;
 			}
 			if (e.key === 'Enter' && e.altKey) {
