@@ -1,10 +1,12 @@
 // UI state of an open spreadsheet: selection, editing, clipboard and navigation. Shared by the grid, the
 // formula bar, the toolbar and the tabs.
-import { i18n } from '../i18n/index.svelte.ts';
+import { i18n, t } from '../i18n/index.svelte.ts';
+import { toast } from '../client/toast.svelte.ts';
+import { describeRule } from './validation-text.ts';
 import { a1, cellKey, colName, keyCol, keyRow, MAX_COLS, MAX_ROWS, norm, parseA1, parseRefText, rangeA1, type Range } from './addr.ts';
 import type { Book, PasteMode } from './book.svelte.ts';
 import { parseHTMLTable, parseTSV, toHTML, toTSV } from './clipboard.ts';
-import { editText } from './input.ts';
+import { editText, parseInput } from './input.ts';
 import { hasContent, styleOf, type Cell, type CellStyle, type Sheet, type SheetObject } from './model.ts';
 
 export type Pos = { r: number; c: number };
@@ -289,7 +291,18 @@ export class SheetView {
 		this.edit = null;
 		this.pick = null;
 		const before = this.cellTextAt(e.sheetId, e.r, e.c);
-		if (e.text !== before) this.book.setInput(e.sheetId, e.r, e.c, e.text);
+		if (e.text === before) return true;
+		// "Reject input" rules (like Sheets): an invalid value is not stored; the cell keeps what it had.
+		const s = this.book.sheet(e.sheetId);
+		if (s && !e.text.startsWith('=')) {
+			const p = parseInput(e.text, i18n.locale, styleOf(this.book.wb, this.book.cell(s, e.r, e.c)).numFmt);
+			const check = this.book.checkCell(s, e.r, e.c, p.v);
+			if (check && !check.ok && check.rule.reject) {
+				toast.error(t().sheet.invalidInput, { detail: check.rule.help || describeRule(check.rule.rule, i18n.locale) });
+				return false;
+			}
+		}
+		this.book.setInput(e.sheetId, e.r, e.c, e.text);
 		return true;
 	}
 

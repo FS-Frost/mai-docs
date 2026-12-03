@@ -1,12 +1,13 @@
 // .xlsx ⇄ workbook with exceljs (loaded on demand; browser build in the app, Node build in tests).
 // Supported: values, formulas (+ cached results), cell styles, number formats, merges, column widths, row heights,
 // frozen panes, autofilter range, several sheets, floating images and images in cells (exceljs), native charts
-// (xlsx-charts.ts). Not supported (reported as lost): data validation, conditional formatting.
+// (xlsx-charts.ts), data validation (xlsx-validation.ts). Not supported (reported as lost): conditional formatting.
 import type * as ExcelNS from 'exceljs';
 import { a1, cellKey, keyCol, keyRow, parseRange, rangeA1, type Range } from '../addr.ts';
 import { DEFAULT_COL_W, DEFAULT_ROW_H, newSheet, styleIndex, uniqueSheetName, valueText, type BorderSide, type CellStyle, type Sheet, type Workbook, type WorkbookContent, toContent } from '../model.ts';
 import { addChartsToXlsx, axesOf, readChartsFromXlsx } from './xlsx-charts.ts';
 import { ERROR_CODES, isErr, serialToUtcDate, utcDateToSerial, type ErrorCode, type Value } from '../values.ts';
+import { readValidations, writeValidations } from './xlsx-validation.ts';
 
 type ExcelJS = typeof ExcelNS;
 
@@ -228,7 +229,9 @@ export async function readXlsx(
 		}
 		const anyWs = ws as unknown as { conditionalFormattings?: unknown[]; dataValidations?: { model?: Record<string, unknown> } };
 		if (anyWs.conditionalFormattings?.length) lost.add('conditional');
-		if (anyWs.dataValidations?.model && Object.keys(anyWs.dataValidations.model).length) lost.add('validations');
+		const dv = readValidations(anyWs.dataValidations?.model as Parameters<typeof readValidations>[0], fromExcelFormula);
+		s.validations = dv.list;
+		if (dv.lossy) lost.add('validations');
 		wb.sheets.push(s);
 	});
 	if (!wb.sheets.length) wb.sheets.push(newSheet(sheetBaseName(1)));
@@ -313,6 +316,7 @@ export async function writeXlsx(wb: Workbook, loadImage?: LoadImage, text?: (s: 
 		}
 		for (const m of s.merges) ws.mergeCells(m.r1 + 1, m.c1 + 1, m.r2 + 1, m.c2 + 1);
 		if (s.filter) ws.autoFilter = rangeA1(s.filter.range);
+		writeValidations(ws as unknown as Parameters<typeof writeValidations>[0], s, toExcelFormula);
 		if (loadImage) await writeImages(x, ws, s, loadImage);
 	}
 	const out = new Uint8Array((await x.xlsx.writeBuffer()) as ArrayBuffer);

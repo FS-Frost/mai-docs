@@ -44,6 +44,16 @@ function forEachChart(wb: Workbook, fn: (s: Sheet, ch: ChartObject) => void) {
 	for (const s of wb.sheets) for (const o of s.objects) if (o.kind === 'chart') fn(s, o);
 }
 
+/** Formula-like strings of validation rules (list ranges, custom formulas), with the sheet they belong to. */
+function forEachRuleRef(wb: Workbook, fn: (s: Sheet, get: () => string, set: (v: string) => void) => void) {
+	for (const s of wb.sheets)
+		for (const v of s.validations) {
+			const r = v.rule;
+			if (r.kind === 'listRange') fn(s, () => r.range, (x) => (r.range = x));
+			else if (r.kind === 'formula') fn(s, () => r.f, (x) => (r.f = x));
+		}
+}
+
 function forEachFormula(wb: Workbook, fn: (s: Sheet, k: number, c: Cell) => void) {
 	for (const s of wb.sheets) for (const [k, c] of s.cells) if (c.f) fn(s, k, c);
 }
@@ -144,6 +154,11 @@ export function insertOrDelete(wb: Workbook, sheetId: string, axis: 'row' | 'col
 	forEachChart(wb, (s, ch) => {
 		ch.source.range = adjustFormula(ch.source.range, s.name, op);
 	});
+	// Validation rules: their ranges move with this sheet; list ranges and custom formulas are rewritten like formulas.
+	forEachRuleRef(wb, (s, get, set) => set(adjustFormula(get(), s.name, op)));
+	sheet.validations = sheet.validations
+		.map((v) => ({ ...v, ranges: v.ranges.map((g) => shiftRange(g, axis, at, count, kind)).filter((g): g is Range => !!g) }))
+		.filter((v) => v.ranges.length);
 	const f = axis === 'row' ? 'rows' : 'cols';
 	if (sheet.freeze[f] > at) sheet.freeze[f] = kind === 'insert' ? sheet.freeze[f] + count : Math.max(at, sheet.freeze[f] - count);
 	const dim = axis === 'row' ? 'rows' : 'cols';
@@ -171,6 +186,11 @@ export function duplicateSheet(wb: Workbook, id: string, name: string) {
 		o.id = crypto.randomUUID();
 		if (o.kind === 'chart') o.source.range = renameSheetInFormula(o.source.range, src.name, name);
 	}
+	for (const v of copy.validations) {
+		v.id = crypto.randomUUID();
+		if (v.rule.kind === 'listRange') v.rule.range = renameSheetInFormula(v.rule.range, src.name, name);
+		if (v.rule.kind === 'formula') v.rule.f = renameSheetInFormula(v.rule.f, src.name, name);
+	}
 	wb.sheets.splice(wb.sheets.indexOf(src) + 1, 0, copy);
 	wb.active = copy.id;
 	return copy;
@@ -186,6 +206,7 @@ export function renameSheet(wb: Workbook, id: string, name: string) {
 	forEachChart(wb, (_s, ch) => {
 		ch.source.range = renameSheetInFormula(ch.source.range, old, name);
 	});
+	forEachRuleRef(wb, (_s, get, set) => set(renameSheetInFormula(get(), old, name)));
 	s.name = name;
 }
 
@@ -199,6 +220,7 @@ export function deleteSheet(wb: Workbook, id: string) {
 	forEachChart(wb, (_s, ch) => {
 		ch.source.range = deleteSheetInFormula(ch.source.range, s.name);
 	});
+	forEachRuleRef(wb, (_s, get, set) => set(deleteSheetInFormula(get(), s.name)));
 	if (wb.active === id) wb.active = wb.sheets[Math.max(0, i - 1)].id;
 }
 

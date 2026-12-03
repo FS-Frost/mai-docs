@@ -1,6 +1,7 @@
 // Workbook model. In memory: Maps keyed by cellKey(r, c). Persisted: WorkbookContent (plain JSON).
 import { cellKey, keyCol, keyRow, type Range } from './addr.ts';
 import { isErr, type Value } from './values.ts';
+import type { Validation } from './validation.ts';
 
 export type BorderSide = { style: 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | 'double'; color?: string };
 
@@ -86,6 +87,8 @@ export type Sheet = {
 	/** Rows and columns hidden by the user (persisted). */
 	hiddenRows: Set<number>;
 	hiddenCols: Set<number>;
+	/** Data validation rules (validation.ts); the last one covering a cell applies. */
+	validations: Validation[];
 	/** Rows not shown = hiddenRows ∪ rows hidden by the filter. Derived (applyFilter); not persisted. */
 	hidden: Set<number>;
 	/** How many rows the filter hides (for the status). Derived. */
@@ -115,6 +118,7 @@ export type SheetJSON = {
 	objects?: SheetObject[];
 	hiddenRows?: number[];
 	hiddenCols?: number[];
+	validations?: Validation[];
 };
 export type WorkbookContent = { v: 1; sheets: SheetJSON[]; active: string; styles: CellStyle[] };
 
@@ -131,6 +135,7 @@ export function newSheet(name: string, id: string = crypto.randomUUID()): Sheet 
 		freeze: { rows: 0, cols: 0 },
 		hiddenRows: new Set(),
 		hiddenCols: new Set(),
+		validations: [],
 		hidden: new Set(),
 		objects: []
 	};
@@ -164,7 +169,8 @@ export function sheetToJSON(s: Sheet): SheetJSON {
 		filter: s.filter ? structuredClone(s.filter) : undefined,
 		objects: s.objects.length ? structuredClone(s.objects) : undefined,
 		hiddenRows: s.hiddenRows.size ? [...s.hiddenRows].sort((a, b) => a - b) : undefined,
-		hiddenCols: s.hiddenCols.size ? [...s.hiddenCols].sort((a, b) => a - b) : undefined
+		hiddenCols: s.hiddenCols.size ? [...s.hiddenCols].sort((a, b) => a - b) : undefined,
+		validations: s.validations.length ? structuredClone(s.validations) : undefined
 	};
 }
 
@@ -188,6 +194,7 @@ export function sheetFromJSON(j: SheetJSON): Sheet {
 		objects: j.objects ? structuredClone(j.objects) : [],
 		hiddenRows: new Set(j.hiddenRows ?? []),
 		hiddenCols: new Set(j.hiddenCols ?? []),
+		validations: j.validations ? structuredClone(j.validations) : [],
 		hidden: new Set(j.hiddenRows ?? [])
 	};
 }

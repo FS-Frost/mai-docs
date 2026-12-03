@@ -27,6 +27,7 @@
 		[`${mod}+C / X / V`, k.copy],
 		[`${mod}+Shift+V`, k.pasteValues],
 		[`${mod}+F / ${mod}+H`, k.findSheet],
+		['Space / Alt+↓', k.validationKeys],
 		[`${mod}+A`, k.selectAll],
 		[`${mod}+Alt+O`, k.objects],
 		['← ↑ → ↓ / Delete / Enter', k.objectMove],

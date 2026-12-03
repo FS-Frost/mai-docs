@@ -25,6 +25,9 @@ import {
 	type WorkbookContent
 } from './model.ts';
 import * as ops from './ops.ts';
+import { resolveRange } from './charts.ts';
+import { quoteSheet } from './formula/parse.ts';
+import { isValid, validationAt, type Validation, type ValidationRule } from './validation.ts';
 import type { Value } from './values.ts';
 
 type Entry = { undo: () => void; redo: () => void; sheet: string };
@@ -266,6 +269,45 @@ export class Book {
 		apply(next);
 		this.push({ undo: () => apply(prev), redo: () => apply(next), sheet: sheetId });
 		this.bump();
+	}
+
+	// ---------- Data validation ----------
+
+	/** Replaces the sheet's validation rules (one undo step). */
+	setValidations(sheetId: string, list: Validation[]) {
+		this.meta(sheetId, (x) => x.validations, (x, v) => (x.validations = v), list);
+	}
+
+	/** Rule at (r, c) and whether `v` (default: the cell's value) satisfies it. null = no rule. */
+	checkCell(s: Sheet, r: number, c: number, v: Value | undefined = this.cell(s, r, c)?.v): { rule: Validation; ok: boolean } | null {
+		const rule = validationAt(s.validations, r, c);
+		if (!rule) return null;
+		const ok = isValid(rule.rule, v, {
+			shown: v === this.cell(s, r, c)?.v ? this.text(s, r, c) : undefined,
+			listValues: () => this.listValues(s, rule.rule),
+			evalFormula: () => {
+				if (rule.rule.kind !== 'formula') return null;
+				const top = rule.ranges[0];
+				return this.engine.evalAt(s.id, r, c, shiftFormula(rule.rule.f, r - top.r1, c - top.c1));
+			}
+		});
+		return { rule, ok };
+	}
+
+	/** Items of a dropdown rule (for listRange: the displayed non-empty values of the range, without repeats). */
+	listValues(s: Sheet, rule: ValidationRule): string[] {
+		if (rule.kind === 'list') return rule.items;
+		if (rule.kind !== 'listRange') return [];
+		const text = /!/.test(rule.range) ? rule.range : `${quoteSheet(s.name)}!${rule.range}`;
+		const hit = resolveRange(this.wb, text);
+		if (!hit) return [];
+		const out = new Set<string>();
+		const g = hit.range;
+		for (let r = g.r1; r <= Math.min(g.r2, g.r1 + 999); r++) for (let c = g.c1; c <= g.c2; c++) {
+			const t = this.text(hit.sheet, r, c);
+			if (t) out.add(t);
+		}
+		return [...out];
 	}
 
 	/** Hides or shows rows/columns (one undo step). */

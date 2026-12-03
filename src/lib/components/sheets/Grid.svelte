@@ -17,6 +17,9 @@
 	import { FUNCTION_NAMES, isKnownFunction } from '../../sheets/formula/functions.ts';
 	import { fnCanonical, fnNameFor } from '../../sheets/formula/locale.ts';
 	import { toggleAbsolute } from '../../sheets/formula/absolute.ts';
+	import { CHIP_COLORS, checkboxToggle, isChecked, validationAt } from '../../sheets/validation.ts';
+	import { describeRule } from '../../sheets/validation-text.ts';
+	import ContextMenu, { type MenuAt } from '../ContextMenu.svelte';
 	import { callAt, signature, signatureParts } from '../../sheets/formula/signatures.ts';
 	import { Axis } from '../../sheets/layout.ts';
 	import { DEFAULT_COL_W, DEFAULT_ROW_H, sheetByName, type CellStyle } from '../../sheets/model.ts';
@@ -105,7 +108,29 @@
 	// ---------- Cells ----------
 
 	/** `ow` = width the text may spill into (left-aligned text over empty neighbours); `nr` = hide right gridline. */
-	type CellBox = { key: number; r: number; c: number; x: number; y: number; w: number; h: number; d: Display; filterBtn: boolean; ow?: number; nr?: boolean; img?: CellImage };
+	type CellBox = { key: number; r: number; c: number; x: number; y: number; w: number; h: number; d: Display; filterBtn: boolean; ow?: number; nr?: boolean; img?: CellImage; val?: CellVal };
+	/** Data validation look of a cell: checkbox, dropdown (chip color), invalid marker with its description. */
+	type CellVal = { kind: 'checkbox' | 'list' | 'other'; checked?: boolean; chip?: string; invalid?: string };
+
+	function cellVal(r: number, c: number): CellVal | undefined {
+		if (!sheet.validations.length) return undefined;
+		const check = book.checkCell(sheet, r, c);
+		if (!check) return undefined;
+		const rule = check.rule.rule;
+		const invalid = check.ok ? undefined : check.rule.help || describeRule(rule, i18n.locale);
+		if (rule.kind === 'checkbox') return { kind: 'checkbox', checked: isChecked(rule, book.cell(sheet, r, c)?.v), invalid };
+		if (rule.kind === 'list' || rule.kind === 'listRange') {
+			const text = book.text(sheet, r, c);
+			let chip: string | undefined;
+			if (text && rule.chips !== false && check.ok) {
+				const items = book.listValues(sheet, rule);
+				const i = items.findIndex((x) => x.toLocaleLowerCase() === text.toLocaleLowerCase());
+				chip = rule.colors?.[items[i]] ?? CHIP_COLORS[Math.max(0, i) % CHIP_COLORS.length];
+			}
+			return { kind: 'list', chip, invalid };
+		}
+		return invalid ? { kind: 'other', invalid } : undefined;
+	}
 
 	let measureCtx: CanvasRenderingContext2D | null = null;
 	const widthCache = new Map<string, number>();
@@ -131,7 +156,7 @@
 	function cached(key: number, r: number, c: number, filterBtn: boolean): CellBox {
 		const hit = cache.get(key);
 		if (hit && hit.filterBtn === filterBtn) return hit;
-		const b: CellBox = { key, r, c, x: cols.offset(c), y: rows.offset(r), w: cols.size(c), h: rows.size(r), d: book.display(sheet, r, c), filterBtn, img: sheet.cells.get(key)?.img };
+		const b: CellBox = { key, r, c, x: cols.offset(c), y: rows.offset(r), w: cols.size(c), h: rows.size(r), d: book.display(sheet, r, c), filterBtn, img: sheet.cells.get(key)?.img, val: cellVal(r, c) };
 		cache.set(key, b);
 		return b;
 	}
@@ -496,6 +521,46 @@
 		fnIndex = 0;
 	});
 
+	// ---------- Checkboxes and dropdowns (data validation) ----------
+
+	/** Toggles every checkbox cell of the selection to the opposite of the active cell (like Sheets). */
+	function toggleChecks() {
+		if (readonly) return;
+		const s = sheet;
+		const active = validationAt(s.validations, view.active.r, view.active.c);
+		const target = active?.rule.kind === 'checkbox' ? !isChecked(active.rule, book.cell(s, view.active.r, view.active.c)?.v) : true;
+		const changes: [number, import('../../sheets/model.ts').Cell | undefined][] = [];
+		for (const g of book.clampRanges(s, view.ranges))
+			for (let r = g.r1; r <= g.r2; r++)
+				for (let c = g.c1; c <= g.c2; c++) {
+					const rule = validationAt(s.validations, r, c)?.rule;
+					if (rule?.kind !== 'checkbox') continue;
+					const prev = book.cell(s, r, c);
+					if (isChecked(rule, prev?.v) === target) continue;
+					changes.push([cellKey(r, c), { ...prev, f: undefined, v: checkboxToggle(rule, prev?.v) }]);
+				}
+		book.setCells(s.id, changes);
+	}
+
+	let dropdown = $state<{ at: MenuAt; r: number; c: number; items: string[]; current: string } | null>(null);
+
+	function openDropdown(r: number, c: number) {
+		const rule = validationAt(sheet.validations, r, c)?.rule;
+		if (!rule || readonly) return;
+		const el = scroller?.parentElement?.querySelector<HTMLElement>(`.cell[aria-rowindex="${r + 1}"][aria-colindex="${c + 1}"]`);
+		const rect = el?.getBoundingClientRect();
+		view.select({ r, c });
+		dropdown = { at: { x: rect?.left ?? 100, y: rect?.bottom ?? 100 }, r, c, items: book.listValues(sheet, rule), current: book.text(sheet, r, c) };
+	}
+
+	function pickItem(item: string) {
+		const d = dropdown;
+		dropdown = null;
+		if (!d) return;
+		book.setInput(sheet.id, d.r, d.c, item);
+		view.focusTick++;
+	}
+
 	function acceptFn(name: string) {
 		const e = view.edit;
 		if (!e || !fnQuery) return;
@@ -561,7 +626,7 @@
 	function down(e: PointerEvent) {
 		if (e.button === 2) return; // context menu handles it
 		const target = e.target as HTMLElement;
-		if (target.closest('[data-filter-btn]') || target.closest('[data-add-rows]') || target.closest('[data-unhide]') || target.closest('[data-fn-list]') || target.closest('[data-object]')) return;
+		if (target.closest('[data-filter-btn]') || target.closest('[data-add-rows]') || target.closest('[data-unhide]') || target.closest('[data-cell-check]') || target.closest('[data-dropdown]') || target.closest('[data-fn-list]') || target.closest('[data-object]')) return;
 		view.object = null;
 		const h = hit(e.clientX, e.clientY);
 		if (h.area === 'none') return;
@@ -915,6 +980,15 @@
 			return;
 		}
 		if (onshortcut(e)) return;
+		if (e.altKey && e.key === 'ArrowDown') {
+			// Alt+↓ opens the dropdown of the cell (like Excel).
+			const rule = validationAt(sheet.validations, view.active.r, view.active.c)?.rule;
+			if (rule?.kind === 'list' || rule?.kind === 'listRange') {
+				e.preventDefault();
+				openDropdown(view.active.r, view.active.c);
+				return;
+			}
+		}
 		switch (e.key) {
 			case 'ArrowUp':
 			case 'ArrowDown':
@@ -935,6 +1009,14 @@
 				e.preventDefault();
 				if (!readonly) view.startEdit(null, 'edit');
 				return;
+			case ' ': {
+				// Space toggles checkboxes in the selection (like Sheets); otherwise it starts typing.
+				const rule = validationAt(sheet.validations, view.active.r, view.active.c)?.rule;
+				if (rule?.kind !== 'checkbox' || mod) break;
+				e.preventDefault();
+				if (!readonly) toggleChecks();
+				return;
+			}
 			case 'Delete':
 			case 'Backspace':
 				e.preventDefault();
@@ -1073,7 +1155,7 @@
 			class="cell absolute box-border flex border-b border-grid px-1 leading-tight whitespace-pre {b.ow ? 'z-[1] overflow-visible' : 'overflow-hidden'} {b.nr ? '' : 'border-r'}"
 			style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px;{styleCss(b.d.style, b.d.align, b.d.color)}"
 			role="gridcell"
-			title={b.d.text === '#ERROR!' ? t().sheet.parseError : undefined}
+			title={b.d.text === '#ERROR!' ? t().sheet.parseError : b.val?.invalid ? t().validation.invalidCell(b.val.invalid) : undefined}
 			aria-rowindex={b.r + 1}
 			aria-colindex={b.c + 1}
 		>
@@ -1081,7 +1163,36 @@
 				{@const u = urls.get(b.img.blobId)}
 				{#if u}<img src={u} alt={b.img.alt ?? ''} draggable="false" class="pointer-events-none absolute inset-px h-[calc(100%-2px)] w-[calc(100%-2px)] select-none" style="object-fit:{b.img.fit}" />{/if}
 			{/if}
-			<span class="min-w-0 {b.d.style.wrap ? '' : b.ow ? 'shrink-0 overflow-hidden' : 'overflow-hidden text-ellipsis'}" class:pr-4={b.filterBtn} style={b.ow ? `width:${b.ow - 8}px` : ''}>{b.d.text}</span>
+			{#if b.val?.kind === 'checkbox'}
+				<!-- Checkbox validation: the value (TRUE/FALSE or custom) is shown as a box, like Sheets. -->
+				<input
+					data-cell-check
+					type="checkbox"
+					class="m-auto size-3.5 cursor-pointer accent-[var(--c-accent)]"
+					checked={b.val.checked}
+					disabled={readonly}
+					tabindex="-1"
+					aria-label={`${colName(b.c)}${b.r + 1}`}
+					onmousedown={(e) => e.preventDefault()}
+					onclick={() => {
+						// No preventDefault here: the browser would restore the old mark after Svelte drew the new one.
+						// The grid keeps the keyboard focus (mousedown above), so arrows and Space keep working.
+						view.select({ r: b.r, c: b.c });
+						toggleChecks();
+						view.focusTick++;
+					}}
+				/>
+			{:else if b.val?.kind === 'list' && b.val.chip}
+				<span class="my-auto min-w-0 truncate rounded-full px-2 py-px text-[0.85em] text-[#202124]" style="background:{b.val.chip}">{b.d.text}</span>
+			{:else}
+				<span class="min-w-0 {b.d.style.wrap ? '' : b.ow ? 'shrink-0 overflow-hidden' : 'overflow-hidden text-ellipsis'}" class:pr-4={b.filterBtn || b.val?.kind === 'list'} style={b.ow ? `width:${b.ow - 8}px` : ''}>{b.d.text}</span>
+			{/if}
+			{#if b.val?.kind === 'list' && !readonly}
+				<button data-dropdown class="absolute top-1/2 right-0.5 grid size-4 -translate-y-1/2 place-items-center text-[9px] text-muted hover:text-fg" tabindex="-1" aria-label={t().validation.kinds.list} onclick={() => openDropdown(b.r, b.c)}>▼</button>
+			{/if}
+			{#if b.val?.invalid}
+				<span class="pointer-events-none absolute top-0 right-0 size-0 border-t-[7px] border-l-[7px] border-t-bad border-l-transparent" aria-hidden="true"></span>
+			{/if}
 			{#if b.filterBtn}
 				{@const crit = sheet.filter?.criteria[b.c]}
 				<button
@@ -1288,3 +1399,15 @@
 		}
 	}
 </style>
+
+<ContextMenu at={dropdown?.at ?? null} onclose={() => ((dropdown = null), (view.focusTick++))} label={t().validation.kinds.list}>
+	{#snippet children()}
+		{#each dropdown?.items ?? [] as item, i (i)}
+			{@const color = CHIP_COLORS[i % CHIP_COLORS.length]}
+			<button class="menu-item" aria-pressed={item === dropdown?.current} onclick={() => pickItem(item)}>
+				<span class="size-2.5 shrink-0 rounded-full" style="background:{color}"></span>{item}
+			</button>
+		{/each}
+		{#if !dropdown?.items.length}<p class="px-3 py-1 text-xs text-faint">—</p>{/if}
+	{/snippet}
+</ContextMenu>

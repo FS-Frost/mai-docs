@@ -247,6 +247,17 @@ export class Engine {
 		this.state.set(g, 2);
 	}
 
+	/** Evaluates a canonical formula as if it were in (sheetId, row, col), without storing anything (validation rules). */
+	evalAt(sheetId: string, row: number, col: number, f: string): Value {
+		const ast = tryParse(f);
+		if (!ast) return err('#ERROR!');
+		try {
+			return evaluateFormula(ast, this.ctx(sheetId, row, col));
+		} catch {
+			return err('#VALUE!');
+		}
+	}
+
 	private ctx(sheetId: string, row: number, col: number): EvalCtx {
 		return {
 			sheetId,
