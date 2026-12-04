@@ -11,7 +11,13 @@ import { CharacterCount, Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
 import { Indent } from './indent.ts';
+import { ParagraphFormat } from './paragraph-format.ts';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
+import Typography from '@tiptap/extension-typography';
 import { ImageExtras } from './image-extras.ts';
+import { Footnote, TableOfContents } from './structure.ts';
+import { TableExtras } from './table-extras.ts';
 import { ChartNode } from './chart-node.ts';
 import { SearchReplace } from './search.ts';
 
@@ -19,7 +25,7 @@ import { SearchReplace } from './search.ts';
 export function schemaExtensions(chart: AnyExtension = ChartNode): AnyExtension[] {
 	return [
 		StarterKit.configure({
-			heading: { levels: [1, 2, 3] },
+			heading: { levels: [1, 2, 3, 4] },
 			link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
 			undoRedo: { depth: 300 }
 		}),
@@ -31,12 +37,19 @@ export function schemaExtensions(chart: AnyExtension = ChartNode): AnyExtension[
 		TableKit.configure({ table: { resizable: true, cellMinWidth: 40 } }),
 		Image.configure({ inline: false, allowBase64: true, resize: { enabled: true, alwaysPreserveAspectRatio: true, minWidth: 32, minHeight: 16 } }),
 		Indent,
+		ParagraphFormat,
+		Subscript,
+		Superscript,
 		ImageExtras,
+		TableOfContents,
+		Footnote,
+		TableExtras,
 		chart
 	];
 }
 
 /** Full editor set (adds UI-only extensions). */
 export function editorExtensions(placeholder: string, chart?: AnyExtension): AnyExtension[] {
-	return [...schemaExtensions(chart), Markdown, SearchReplace, Placeholder.configure({ placeholder }), CharacterCount];
+	// Typography: smart quotes, dashes, ellipsis… as you type (input rules only; not part of the schema).
+	return [...schemaExtensions(chart), Markdown, SearchReplace, Placeholder.configure({ placeholder }), CharacterCount, Typography];
 }

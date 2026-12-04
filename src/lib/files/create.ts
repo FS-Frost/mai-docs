@@ -23,3 +23,11 @@ export const fileRoute = (kind: 'doc' | 'sheet' | 'slides', id: string) => (kind
 
 /** New empty file, optionally inside a library folder. */
 export const newOfKind = (kind: 'doc' | 'sheet' | 'slides', folderId?: string) => (kind === 'doc' ? newDocument(folderId) : kind === 'sheet' ? newSpreadsheet(folderId) : newPresentation(folderId));
+
+/** New file from a template (files/templates.ts), named after it, optionally inside a library folder. */
+export async function newFromTemplate(id: string, folderId?: string) {
+	const { TEMPLATES } = await import('./templates.ts');
+	const tpl = TEMPLATES.find((x) => x.id === id);
+	if (!tpl) throw new Error(`template ${id}`);
+	return createFile(tpl.kind, tpl.name(i18n.locale === 'es'), tpl.build(i18n.locale), { folderId });
+}

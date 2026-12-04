@@ -36,7 +36,8 @@
 	} from '#lib/storage/library.ts';
 	import { fileVisible, folderMap, folderVisible, isWithin, parentOf, pathOf, trashRoots } from '#lib/storage/tree.ts';
 	import { importFile, isSupported, pickFiles } from '#lib/files/open.ts';
-	import { fileRoute, newOfKind } from '#lib/files/create.ts';
+	import { fileRoute, newFromTemplate, newOfKind } from '#lib/files/create.ts';
+	import TemplateDialog from '#lib/components/library/TemplateDialog.svelte';
 
 	type Tab = 'all' | 'doc' | 'sheet' | 'slides' | 'trash';
 	type Sort = 'updated' | 'title' | 'created' | 'size' | 'kind';
@@ -201,6 +202,14 @@
 	}
 
 	// ---------- Create / open ----------
+
+	let templatesOpen = $state(false);
+
+	async function createFromTemplate(id: string) {
+		templatesOpen = false;
+		const meta = await newFromTemplate(id, current);
+		await goto(fileRoute(meta.kind, meta.id));
+	}
 
 	async function create(kind: 'doc' | 'sheet' | 'slides') {
 		const meta = await newOfKind(kind, current);
@@ -551,6 +560,8 @@
 				<button class="menu-item" onclick={() => (close(), create('slides'))}><span class="text-slides"><Icon name="slides" size={16} /></span>{t().kind.slides}</button>
 				<div class="my-1 border-t border-line"></div>
 				<button class="menu-item" onclick={() => (close(), newFolder())}><Icon name="folderPlus" size={16} />{t().library.folder}</button>
+				<div class="my-1 border-t border-line"></div>
+				<button class="menu-item" onclick={() => (close(), (templatesOpen = true))}><Icon name="layout" size={16} />{t().library.fromTemplate}</button>
 			{/snippet}
 		</Menu>
 		<button class="btn gap-1.5" disabled={busy} onclick={async () => openFiles(await pickFiles())} title=".docx · .xlsx · .pptx · .csv · .md · .txt">
@@ -760,6 +771,10 @@
 		{/if}
 	{/snippet}
 </ContextMenu>
+
+{#if templatesOpen}
+	<TemplateDialog onpick={createFromTemplate} onclose={() => (templatesOpen = false)} />
+{/if}
 
 {#if moving}
 	<MoveDialog

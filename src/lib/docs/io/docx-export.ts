@@ -3,8 +3,14 @@
 import type { JSONContent } from '@tiptap/core';
 import {
 	AlignmentType,
+	Bookmark,
 	BorderStyle,
 	Document,
+	Footer,
+	FootnoteReferenceRun,
+	Header,
+	InternalHyperlink,
+	PageNumber,
 	ExternalHyperlink,
 	HeadingLevel,
 	HorizontalPositionAlign,
@@ -29,7 +35,9 @@ import {
 	type ParagraphChild
 } from 'docx';
 import { INDENT_STEP_MM } from '../extensions/indent.ts';
-import { pageDims, type PageSetup } from '../model.ts';
+import { FIRST_LINE_MM } from '../extensions/paragraph-format.ts';
+import { pageDims, type HeaderFooter, type PageSetup } from '../model.ts';
+import { jsonHeadings } from '../structure.ts';
 
 export type DocxImage = { data: Uint8Array; type: 'png' | 'jpg' | 'gif' | 'bmp'; width: number; height: number };
 export type ImageLoader = (src: string) => Promise<DocxImage | null>;
@@ -78,10 +86,31 @@ const ALIGN: Record<string, (typeof AlignmentType)[keyof typeof AlignmentType]> 
 	justify: AlignmentType.JUSTIFIED
 };
 
-const HEADING = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3];
+const HEADING = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3, HeadingLevel.HEADING_4];
 
 export type ChartLoader = (attrs: Record<string, unknown>) => Promise<DocxImage | null>;
-type Ctx = { getImage: ImageLoader; getChart?: ChartLoader; listInstance: number; contentWidthPx: number };
+type Ctx = {
+	getImage: ImageLoader;
+	getChart?: ChartLoader;
+	listInstance: number;
+	contentWidthPx: number;
+	/** Headings in document order (table of contents) and the next one to bookmark. */
+	headings: { level: number; text: string }[];
+	headingIdx: number;
+	/** Bookmarks are only written when the document has a table of contents. */
+	hasToc: boolean;
+	footnotes: Record<number, { children: Paragraph[] }>;
+	footnoteCount: number;
+};
+
+const anchor = (i: number) => `_Toc_mai_${i + 1}`;
+
+/** Heading runs wrapped in a bookmark, so table of contents entries can link to them. */
+async function headingChildren(n: JSONContent, ctx: Ctx, extra: Partial<IRunOptions> = {}): Promise<ParagraphChild[]> {
+	const children = await inline(n.content, ctx, extra);
+	const i = ctx.headingIdx++;
+	return ctx.hasToc ? [new Bookmark({ id: anchor(i), children })] : children;
+}
 
 function runOptions(marks: Marks | undefined, extra: Partial<IRunOptions> = {}): IRunOptions {
 	const o: Record<string, unknown> = { ...extra };
@@ -98,6 +127,12 @@ function runOptions(marks: Marks | undefined, extra: Partial<IRunOptions> = {}):
 				break;
 			case 'strike':
 				o.strike = true;
+				break;
+			case 'superscript':
+				o.superScript = true;
+				break;
+			case 'subscript':
+				o.subScript = true;
 				break;
 			case 'code':
 				o.font = 'Courier New';
@@ -135,6 +170,11 @@ async function inline(nodes: JSONContent[] | undefined, ctx: Ctx, extra: Partial
 			if (link?.attrs?.href) out.push(new ExternalHyperlink({ link: String(link.attrs.href), children: [new TextRun(opts)] }));
 			else out.push(new TextRun(opts));
 		} else if (n.type === 'hardBreak') out.push(new TextRun({ break: 1 }));
+		else if (n.type === 'footnote') {
+			const id = ++ctx.footnoteCount;
+			ctx.footnotes[id] = { children: [new Paragraph({ children: [new TextRun(String(n.attrs?.text ?? ''))] })] };
+			out.push(new FootnoteReferenceRun(id));
+		}
 		else if (n.type === 'image') {
 			const img = await imageRun(n, ctx);
 			if (img) out.push(img);
@@ -178,7 +218,14 @@ function paraBase(n: JSONContent): Partial<IParagraphOptions> {
 	const align = n.attrs?.textAlign;
 	if (align && ALIGN[align]) o.alignment = ALIGN[align];
 	const ind = Number(n.attrs?.indent) || 0;
-	if (ind) o.indent = { left: convertMillimetersToTwip(ind * INDENT_STEP_MM) };
+	const first = n.attrs?.firstLine ? convertMillimetersToTwip(FIRST_LINE_MM) : undefined;
+	if (ind || first) o.indent = { ...(ind ? { left: convertMillimetersToTwip(ind * INDENT_STEP_MM) } : {}), ...(first ? { firstLine: first } : {}) };
+	// Line spacing (240 = single) and space before/after (pt → twips).
+	const lh = Number(n.attrs?.lineHeight) || 0;
+	const before = n.attrs?.spaceBefore;
+	const after = n.attrs?.spaceAfter;
+	if (lh || before != null || after != null)
+		o.spacing = { ...(lh ? { line: Math.round(lh * 240) } : {}), ...(before != null ? { before: Math.round(Number(before) * 20) } : {}), ...(after != null ? { after: Math.round(Number(after) * 20) } : {}) };
 	return o;
 }
 
@@ -193,12 +240,13 @@ async function blocks(nodes: JSONContent[] | undefined, ctx: Ctx, list?: { kind:
 async function block(n: JSONContent, ctx: Ctx, list?: { kind: 'bullet' | 'ordered'; level: number; instance: number }): Promise<Block[]> {
 	switch (n.type) {
 		case 'paragraph': {
-			const o: IParagraphOptions = { ...paraBase(n), style: n.attrs?.caption ? 'Caption' : undefined, children: await inline(n.content, ctx) };
+			const style = n.attrs?.caption ? 'Caption' : n.attrs?.docStyle === 'title' ? 'Title' : n.attrs?.docStyle === 'subtitle' ? 'Subtitle' : undefined;
+			const o: IParagraphOptions = { ...paraBase(n), style, children: await inline(n.content, ctx) };
 			return [new Paragraph(o)];
 		}
 		case 'heading': {
-			const level = Math.min(3, Math.max(1, Number(n.attrs?.level) || 1));
-			return [new Paragraph({ ...paraBase(n), heading: HEADING[level - 1], children: await inline(n.content, ctx) })];
+			const level = Math.min(4, Math.max(1, Number(n.attrs?.level) || 1));
+			return [new Paragraph({ ...paraBase(n), heading: HEADING[level - 1], children: await headingChildren(n, ctx) })];
 		}
 		case 'blockquote': {
 			const out: Block[] = [];
@@ -208,7 +256,7 @@ async function block(n: JSONContent, ctx: Ctx, list?: { kind: 'bullet' | 'ordere
 						new Paragraph({
 							indent: { left: convertMillimetersToTwip(10) },
 							border: { left: { style: BorderStyle.SINGLE, size: 12, color: 'BBBBBB', space: 8 } },
-							children: await inline(c.content, ctx, { color: '555555' })
+							children: c.type === 'heading' ? await headingChildren(c, ctx, { color: '555555' }) : await inline(c.content, ctx, { color: '555555' })
 						})
 					);
 				else out.push(...(await block(c, ctx, list)));
@@ -260,6 +308,15 @@ async function block(n: JSONContent, ctx: Ctx, list?: { kind: 'bullet' | 'ordere
 		}
 		case 'table':
 			return [await table(n, ctx)];
+		case 'tableOfContents':
+			// Static entries linked to bookmarks on the headings (no page numbers: there is no pagination).
+			return ctx.headings.map(
+				(h, i) =>
+					new Paragraph({
+						style: `TOC${Math.min(4, h.level)}`,
+						children: [new InternalHyperlink({ anchor: anchor(i), children: [new TextRun({ text: h.text || '…', style: 'Hyperlink' })] })]
+					})
+			);
 		case 'chart': {
 			// Charts go to Word as PNG images rendered by the caller (Chart.js needs a canvas).
 			const img = await ctx.getChart?.(n.attrs ?? {});
@@ -278,7 +335,7 @@ async function listItem(item: JSONContent, ctx: Ctx, list: { kind: 'bullet' | 'o
 	for (const c of item.content ?? []) {
 		if ((c.type === 'paragraph' || c.type === 'heading') && first) {
 			first = false;
-			const children = await inline(c.content, ctx);
+			const children = c.type === 'heading' ? await headingChildren(c, ctx) : await inline(c.content, ctx);
 			out.push(
 				new Paragraph({
 					...paraBase(c),
@@ -322,19 +379,39 @@ async function table(n: JSONContent, ctx: Ctx): Promise<Table> {
 					columnSpan: span > 1 ? span : undefined,
 					rowSpan: Number(cell.attrs?.rowspan) > 1 ? Number(cell.attrs?.rowspan) : undefined,
 					width: { size: w, type: WidthType.DXA },
-					shading: cell.type === 'tableHeader' ? { type: ShadingType.CLEAR, color: 'auto', fill: 'F2F2F2' } : undefined
+					shading: hexColor(cell.attrs?.background) ? { type: ShadingType.CLEAR, color: 'auto', fill: hexColor(cell.attrs?.background)! } : cell.type === 'tableHeader' ? { type: ShadingType.CLEAR, color: 'auto', fill: 'F2F2F2' } : undefined
 				})
 			);
 		}
 		rows.push(new TableRow({ children: cells, tableHeader: row.content?.every((c) => c.type === 'tableHeader') || undefined }));
 	}
-	return new Table({ rows, columnWidths: twips, width: { size: twips.reduce((a, b) => a + b, 0), type: WidthType.DXA } });
+	// Borders: width in pt (docx size = eighths of a point), 0 = none; default 0.75 pt gray like the editor.
+	const bw = n.attrs?.borderWidth as number | null | undefined;
+	const side = bw === 0 ? { style: BorderStyle.NONE, size: 0, color: 'auto' } : { style: BorderStyle.SINGLE, size: Math.max(2, Math.round((bw ?? 0.75) * 8)), color: hexColor(n.attrs?.borderColor) ?? '9A9A9A' };
+	const borders = { top: side, bottom: side, left: side, right: side, insideHorizontal: side, insideVertical: side };
+	return new Table({ rows, borders, columnWidths: twips, width: { size: twips.reduce((a, b) => a + b, 0), type: WidthType.DXA } });
+}
+
+/** Header/footer text → paragraph; `{page}` / `{pages}` become PAGE / NUMPAGES fields. */
+function hfParagraph(h: HeaderFooter): Paragraph {
+	const children: (string | (typeof PageNumber)[keyof typeof PageNumber])[] = [];
+	for (const part of h.text.split(/({pages?})/)) {
+		if (part === '{page}') children.push(PageNumber.CURRENT);
+		else if (part === '{pages}') children.push(PageNumber.TOTAL_PAGES);
+		else if (part) children.push(part);
+	}
+	return new Paragraph({ alignment: ALIGN[h.align] ?? AlignmentType.LEFT, children: [new TextRun({ children, size: 18, color: '555555' })] });
+}
+
+function hf(h: HeaderFooter | undefined, Kind: typeof Header | typeof Footer, differentFirst?: boolean) {
+	if (!h?.text.trim()) return undefined;
+	return { default: new Kind({ children: [hfParagraph(h)] }), ...(differentFirst ? { first: new Kind({ children: [new Paragraph({ children: [] })] }) } : {}) };
 }
 
 export async function buildDocx(doc: JSONContent, page: PageSetup, getImage: ImageLoader, title = '', getChart?: ChartLoader): Promise<Document> {
 	const dims = pageDims(page);
 	const contentWidthPx = ((dims.w - page.margins.left - page.margins.right) / 25.4) * 96;
-	const ctx: Ctx = { getImage, getChart, listInstance: 0, contentWidthPx };
+	const ctx: Ctx = { getImage, getChart, listInstance: 0, contentWidthPx, headings: jsonHeadings(doc), headingIdx: 0, hasToc: JSON.stringify(doc).includes('"tableOfContents"'), footnotes: {}, footnoteCount: 0 };
 	const children = await blocks(doc.content, ctx);
 	const twip = (mm: number) => Math.round((mm / 25.4) * 1440);
 	const [pw, ph] = [twip(dims.w), twip(dims.h)];
@@ -347,10 +424,15 @@ export async function buildDocx(doc: JSONContent, page: PageSetup, getImage: Ima
 				{ id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size: 40, bold: true }, paragraph: { spacing: { before: 240, after: 120 } } },
 				{ id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size: 32, bold: true }, paragraph: { spacing: { before: 200, after: 100 } } },
 				{ id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size: 26, bold: true }, paragraph: { spacing: { before: 160, after: 80 } } },
+				{ id: 'Heading4', name: 'Heading 4', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size: 23, bold: true }, paragraph: { spacing: { before: 120, after: 60 } } },
+				{ id: 'Title', name: 'Title', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size: 52 }, paragraph: { spacing: { after: 60 } } },
+				{ id: 'Subtitle', name: 'Subtitle', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size: 30, color: '666666' }, paragraph: { spacing: { after: 240 } } },
+				...[1, 2, 3, 4].map((l) => ({ id: `TOC${l}`, name: `toc ${l}`, basedOn: 'Normal', next: 'Normal', paragraph: { indent: { left: convertMillimetersToTwip(6 * (l - 1)) }, spacing: { after: 60 } } })),
 				{ id: 'Caption', name: 'Caption', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { size: 18, italics: true, color: '555555' }, paragraph: { spacing: { before: 40, after: 120 } } }
 			],
 			characterStyles: [{ id: 'Hyperlink', name: 'Hyperlink', basedOn: 'DefaultParagraphFont', run: { color: '1A56C4', underline: {} } }]
 		},
+		footnotes: ctx.footnotes,
 		numbering: {
 			config: [
 				{
@@ -367,7 +449,10 @@ export async function buildDocx(doc: JSONContent, page: PageSetup, getImage: Ima
 		},
 		sections: [
 			{
+				headers: hf(page.header, Header, page.differentFirst),
+				footers: hf(page.footer, Footer, page.differentFirst),
 				properties: {
+					titlePage: page.differentFirst || undefined,
 					page: {
 						// docx swaps width/height for landscape: always pass portrait dimensions.
 						size: { width: Math.min(pw, ph), height: Math.max(pw, ph), orientation: page.orientation === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },

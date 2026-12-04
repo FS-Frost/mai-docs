@@ -3,12 +3,19 @@
 	import { page as kitPage } from '$app/state';
 	import type { Editor } from '@tiptap/core';
 	import EditorHeader from '#lib/components/EditorHeader.svelte';
+	import VersionsDialog from '#lib/components/VersionsDialog.svelte';
+	import { autoVersion } from '#lib/storage/versions.ts';
 	import DocToolbar from '#lib/components/docs/DocToolbar.svelte';
 	import DocMenu from '#lib/components/docs/DocMenu.svelte';
 	import FindBar from '#lib/components/docs/FindBar.svelte';
 	import PageSetupDialog from '#lib/components/docs/PageSetup.svelte';
 	import DocChartPanel from '#lib/components/docs/DocChartPanel.svelte';
 	import ChartFromSheet from '#lib/components/docs/ChartFromSheet.svelte';
+	import Outline from '#lib/components/docs/Outline.svelte';
+	import Footnotes from '#lib/components/docs/Footnotes.svelte';
+	import HeaderFooterDialog from '#lib/components/docs/HeaderFooterDialog.svelte';
+	import { setTocLabels } from '#lib/docs/extensions/structure.ts';
+	import { hfText } from '#lib/docs/structure.ts';
 	import { CHART_EDIT_EVENT } from '#lib/components/docs/chart-view.svelte.ts';
 	import type { DocChartAttrs } from '#lib/docs/extensions/chart-node.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -44,10 +51,48 @@
 	let handleName = $state<string | null>(null);
 	let imageBytes = 0;
 
+	let versionsOpen = $state(false);
+	let hfOpen = $state(false);
+	let footnotes = $state<ReturnType<typeof Footnotes>>();
+
+	/** Outline side panel (remembered). */
+	let outlineOpen = $state(typeof localStorage !== 'undefined' && localStorage.getItem('mai.docOutline') === '1');
+	function toggleOutline() {
+		outlineOpen = !outlineOpen;
+		localStorage.setItem('mai.docOutline', outlineOpen ? '1' : '0');
+	}
+
+	/** Click on a footnote number in the text: edit that note. */
+	function onHostClick(e: MouseEvent) {
+		const ref = (e.target as HTMLElement).closest?.('sup[data-footnote]');
+		if (ref && host) {
+			const i = [...host.querySelectorAll('sup[data-footnote]')].indexOf(ref);
+			if (i >= 0) void footnotes?.focusAt(i);
+			return;
+		}
+		if (e.target === e.currentTarget) editor?.commands.focus('end');
+	}
+
+	/** Reading mode (Google Docs' "Viewing"): no toolbar, not editable. */
+	let reading = $state(false);
+	function toggleReading() {
+		reading = !reading;
+		editor?.setEditable(!reading && !readonly);
+	}
+
+	/** Restores a version: stop autosave (so the current state is not written back), store the version, reload. */
+	async function restoreVersion(content: unknown) {
+		await autosave.flush();
+		autosave.destroy();
+		await saveContent(id, content);
+		location.reload();
+	}
+
 	const autosave = createAutosave(async () => {
 		if (!editor || readonly || !pageSetup) return;
 		const content: DocContent = { v: 1, page: $state.snapshot(pageSetup) as PageSetup, doc: dehydrate(editor.getJSON()) };
 		meta = await saveContent(id, content, imageBytes);
+		void autoVersion(id, content);
 		void blobBytes(id).then((n) => (imageBytes = n));
 	});
 
@@ -61,12 +106,15 @@
 		meta = m;
 		pageSetup = content.page;
 		lock = await acquireFileLock(id);
+		// Version history: snapshot of the file as it was opened (when it changed since the last version).
+		if (!lock.readonly) void autoVersion(id, content);
 		readonly = lock.readonly;
 		const h = await getHandle(id);
 		handleName = h?.name ?? null;
 		const json = await hydrate(id, content.doc);
 		await tick();
 		if (!host) return;
+		setTocLabels({ empty: t().doc.tocEmpty });
 		editor = createDocEditor({
 			element: host,
 			docId: id,
@@ -248,6 +296,7 @@
 				<Menu label={t().file.menuFile} align="right" triggerClass="tb gap-1 px-2" disabled={!editor}>
 					{#snippet children(close)}
 						<button class="menu-item" onclick={() => (close(), save())}><Icon name="save" size={16} />{t().file.saveToDisk}{#if handleName}<span class="ml-auto pl-3 text-xs text-faint">{handleName}</span>{/if}</button>
+						<button class="menu-item" onclick={() => (close(), (versionsOpen = true))}><Icon name="restore" size={16} />{t().versions.title}…</button>
 						<div class="my-1 border-t border-line"></div>
 						<p class="px-3 pt-1 pb-0.5 text-xs text-faint">{t().doc.exportAs}</p>
 						<button class="menu-item" onclick={() => (close(), exportAs('docx'))}><Icon name="download" size={16} />{t().doc.fmtDocx}</button>
@@ -257,40 +306,58 @@
 						<div class="my-1 border-t border-line"></div>
 						<button class="menu-item" onclick={() => (close(), pageSetup && printDoc(pageSetup))}><Icon name="print" size={16} />{t().file.print}</button>
 						<button class="menu-item" disabled={readonly} onclick={() => (close(), (setupOpen = true))}><Icon name="page" size={16} />{t().doc.pageSetup}</button>
+						<button class="menu-item" disabled={readonly} onclick={() => (close(), (hfOpen = true))}><Icon name="headerFooter" size={16} />{t().doc.headerFooter}…</button>
 					{/snippet}
 				</Menu>
 			{/snippet}
 			{#snippet actions()}
+				<button class="tb" title={t().doc.outline} aria-label={t().doc.outline} aria-pressed={outlineOpen} onclick={toggleOutline}><Icon name="outline" /></button>
 				<button class="tb" title="{t().doc.find} (Ctrl+F)" aria-label={t().doc.find} onclick={() => (findOpen = !findOpen)} aria-pressed={findOpen}><Icon name="search" /></button>
+				<button class="tb" title={reading ? t().doc.editingMode : t().doc.readingMode} aria-label={t().doc.readingMode} aria-pressed={reading} onclick={toggleReading}><Icon name="book" /></button>
 			{/snippet}
 		</EditorHeader>
 
-		{#if editor && !readonly}
-			<DocToolbar {editor} {ver} docId={id} bind:zoom onzoom={() => ((zoomTouched = true), (reflow = false))} oninsertchart={insertChart} />
+		{#if editor && !readonly && !reading}
+			<DocToolbar {editor} {ver} docId={id} bind:zoom onzoom={() => ((zoomTouched = true), (reflow = false))} oninsertchart={insertChart} onheaderfooter={() => (hfOpen = true)} />
 		{/if}
 		{#if readonly}
 			<div class="no-print border-b border-warn/40 bg-warn/10 px-4 py-1.5 text-sm text-warn">{t().file.readOnlyDetail}</div>
 		{/if}
 
-		<div class="flex min-h-0 flex-1">
+		<div class="relative flex min-h-0 flex-1">
+		{#if outlineOpen && editor}<Outline {editor} {ver} onclose={toggleOutline} />{/if}
 		<div bind:this={scrollArea} class="print-root relative min-w-0 flex-1 overflow-auto bg-bg px-2 py-6 sm:px-6">
 			{#if findOpen && editor}
 				<FindBar {editor} {ver} bind:replace={replaceOpen} {readonly} onclose={() => ((findOpen = false), editor?.commands.focus())} />
 			{/if}
 			<div
-				class="paper mx-auto shadow-[0_1px_3px_rgb(0_0_0/0.15),0_4px_16px_rgb(0_0_0/0.08)]"
+				class="paper relative mx-auto shadow-[0_1px_3px_rgb(0_0_0/0.15),0_4px_16px_rgb(0_0_0/0.08)]"
 				style={reflow && !zoomTouched
 					? `width:100%;min-height:70vh;padding:16px;zoom:1`
 					: `width:${dims.w}mm;min-height:${dims.h}mm;padding:${pageSetup?.margins.top ?? 25}mm ${pageSetup?.margins.right ?? 25}mm ${pageSetup?.margins.bottom ?? 25}mm ${pageSetup?.margins.left ?? 25}mm;zoom:${zoom / 100}`}
 			>
+				{#if pageSetup && !(reflow && !zoomTouched)}
+					{#each [['header', pageSetup.header], ['footer', pageSetup.footer]] as const as [edge, hf] (edge)}
+						{#if hf?.text.trim()}
+							<button
+								class="doc-hf no-print"
+								style="{edge === 'header' ? 'top' : 'bottom'}:0;height:{edge === 'header' ? pageSetup.margins.top : pageSetup.margins.bottom}mm;left:{pageSetup.margins.left}mm;right:{pageSetup.margins.right}mm;justify-content:{hf.align === 'left' ? 'flex-start' : hf.align === 'right' ? 'flex-end' : 'center'}"
+								title={t().doc.headerFooter}
+								disabled={readonly || reading}
+								onclick={() => (hfOpen = true)}>{hfText(hf.text, 1, 1)}</button
+							>
+						{/if}
+					{/each}
+				{/if}
 				<div
 					bind:this={host}
 					class="h-full min-h-[50mm]"
-					onclick={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}
+					onclick={onHostClick}
 					oncontextmenu={(e) => docMenu?.open(e)}
 					onkeydown={(e) => docMenu?.keydown(e)}
 					role="presentation"
 				></div>
+				{#if editor}<Footnotes bind:this={footnotes} {editor} {ver} readonly={readonly || reading} />{/if}
 			</div>
 		</div>
 		{#if editor}<DocMenu bind:this={docMenu} {editor} docId={id} {readonly} />{/if}
@@ -313,4 +380,12 @@
 
 {#if setupOpen && pageSetup}
 	<PageSetupDialog page={pageSetup} onapply={applySetup} onclose={() => (setupOpen = false)} />
+{/if}
+
+{#if hfOpen && pageSetup}
+	<HeaderFooterDialog page={pageSetup} onapply={applySetup} onclose={() => ((hfOpen = false), editor?.commands.focus())} />
+{/if}
+
+{#if versionsOpen}
+	<VersionsDialog fileId={id} kind="doc" {readonly} current={() => (editor && pageSetup ? { v: 1, page: $state.snapshot(pageSetup), doc: dehydrate(editor.getJSON()) } : null)} onrestore={restoreVersion} onclose={() => (versionsOpen = false)} />
 {/if}

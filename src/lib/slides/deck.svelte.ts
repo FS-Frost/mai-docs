@@ -5,6 +5,12 @@ import { applyLayout, newSlide } from './layouts.ts';
 import { resize } from './layouts.ts';
 import { uid, type Anim, type AnimEffect, type El, type LayoutKind, type Slide, type SlidesContent, type TableEl, type Theme, type Transition } from './model.ts';
 import type { CellRange } from './table.ts';
+import type { ElStyle } from './tools.ts';
+import { moveSectionBefore, moveSlideBefore, sectionsOf, type SectionRange } from './sections.ts';
+import { routeConnectors } from './connectors.ts';
+import { cloneEls, groupEls, ungroupEls } from './groups.ts';
+import { animKind, hasDir, instant, pathFor } from './motion.ts';
+import type { AnimKind } from './model.ts';
 
 const HISTORY = 100;
 const COALESCE_MS = 1200;
@@ -22,6 +28,10 @@ export class Deck {
 	textEditor = $state.raw<Editor | null>(null);
 	/** Bumped on every transaction of the text editor (toolbar active states). */
 	textVer = $state(0);
+	/** Paint format: the look copied from an element, applied to the next one clicked (sticky = until Esc). */
+	painter = $state.raw<{ style: ElStyle; sticky: boolean } | null>(null);
+	/** Image in visual crop mode. */
+	cropping = $state<string | null>(null);
 	canUndo = $state(false);
 	canRedo = $state(false);
 	onChange: () => void = () => {};
@@ -109,6 +119,7 @@ export class Deck {
 		const n = Math.max(0, Math.min(this.content.slides.length - 1, i));
 		if (n === this.current) return;
 		this.stopEditing();
+		this.cropping = null;
 		this.current = n;
 		this.selection = [];
 		this.cellSel = null;
@@ -150,13 +161,18 @@ export class Deck {
 		return true;
 	}
 
+	/** Moves slide `from` to index `to` (section breaks stay in place). */
 	moveSlide(from: number, to: number) {
 		if (from === to) return;
-		const slides = [...this.content.slides];
-		const [s] = slides.splice(from, 1);
-		slides.splice(Math.max(0, Math.min(slides.length, to)), 0, s);
-		this.setSlides(slides);
-		this.current = slides.indexOf(s);
+		this.moveSlideBefore(from, to > from ? to + 1 : to);
+	}
+
+	/** Moves slide `from` before the slide at `before`; `intoSection` = first slide of the section starting there. */
+	moveSlideBefore(from: number, before: number, intoSection = false) {
+		const r = moveSlideBefore(this.content.slides, from, before, intoSection);
+		if (r.slides === this.content.slides) return;
+		this.setSlides(r.slides);
+		this.current = r.index;
 	}
 
 	setLayout(kind: LayoutKind) {
@@ -171,7 +187,8 @@ export class Deck {
 
 	updateElements(ids: string[], fn: (e: El) => El, key?: string) {
 		const set = new Set(ids);
-		this.updateSlide((s) => ({ ...s, elements: s.elements.map((e) => (set.has(e.id) ? fn(e) : e)) }), key);
+		// Connectors glued to the changed elements follow them.
+		this.updateSlide((s) => ({ ...s, elements: routeConnectors(s.elements.map((e) => (set.has(e.id) ? fn(e) : e)), set) }), key);
 	}
 
 	patch(ids: string[], p: Partial<El>, key?: string) {
@@ -193,14 +210,30 @@ export class Deck {
 		const ids = new Set(this.selection);
 		if (!ids.size) return;
 		this.stopEditing();
-		this.updateSlide((s) => ({ ...s, elements: s.elements.filter((e) => !ids.has(e.id)), anims: s.anims?.filter((a) => !ids.has(a.el)) }));
+		this.updateSlide((s) => ({ ...s, elements: routeConnectors(s.elements.filter((e) => !ids.has(e.id)), new Set()), anims: s.anims?.filter((a) => !ids.has(a.el)) }));
 		this.selection = [];
 		this.cellSel = null;
 	}
 
 	duplicateSelected(offset = 16) {
-		const copies = this.selected.map((e) => ({ ...structuredClone(e), id: uid(), ph: undefined, x: e.x + offset, y: e.y + offset }) as El);
-		this.addMany(copies);
+		this.addMany(cloneEls(this.selected, offset));
+	}
+
+	/** Groups the selection (Ctrl+G); members become contiguous in z-order. */
+	group() {
+		const r = groupEls(this.slide.elements, this.selection);
+		if (!r) return false;
+		this.updateSlide((s) => ({ ...s, elements: r.elements }));
+		this.selection = r.ids;
+		return true;
+	}
+
+	/** Ungroups the groups touched by the selection (Ctrl+Shift+G). */
+	ungroup() {
+		const els = ungroupEls(this.slide.elements, this.selection);
+		if (els.every((e, i) => e === this.slide.elements[i])) return false;
+		this.updateSlide((s) => ({ ...s, elements: els }));
+		return true;
 	}
 
 	/** z-order: 'front' | 'back' | 'forward' | 'backward'. */
@@ -279,12 +312,24 @@ export class Deck {
 		this.updateSlide((s) => ({ ...s, anims: fn(s.anims ?? []) }), key);
 	}
 
-	addAnim(effect: AnimEffect) {
+	/** Adds an animation to the selected elements (an element keeps one entrance and one exit; emphasis and paths add up). */
+	addAnim(effect: AnimEffect, kind: AnimKind = 'entr') {
 		const ids = this.selection;
 		if (!ids.length) return;
+		const single = kind === 'entr' || kind === 'exit';
 		this.setAnims((list) => [
-			...list.filter((a) => !ids.includes(a.el)),
-			...ids.map((el, i) => ({ id: uid(), el, effect, dir: effect === 'fly' || effect === 'wipe' ? ('d' as const) : undefined, dur: effect === 'appear' ? 0 : 500, trigger: i === 0 ? ('click' as const) : ('with' as const) }))
+			...list.filter((a) => !(single && ids.includes(a.el) && animKind(a) === kind)),
+			...ids.map((el, i) => {
+				const a: Anim = { id: uid(), el, effect, dur: 0, trigger: i === 0 ? 'click' : 'with' };
+				if (kind !== 'entr') a.kind = kind;
+				a.dur = instant(a) ? 0 : kind === 'emph' ? 1000 : kind === 'path' ? 2000 : 500;
+				if (hasDir(a)) a.dir = kind === 'path' ? 'r' : 'd';
+				if (kind === 'path') {
+					a.dist = 200;
+					a.path = pathFor(effect, a.dir, a.dist);
+				}
+				return a;
+			})
 		]);
 	}
 
@@ -305,6 +350,37 @@ export class Deck {
 			[out[i], out[j]] = [out[j], out[i]];
 			return out;
 		});
+	}
+
+	// ---------- Sections ----------
+
+	/** Slides grouped by section (a section starts at a slide with `section`; slides before the first one have none). */
+	get sections(): SectionRange[] {
+		return sectionsOf(this.content.slides);
+	}
+
+	setSection(i: number, name: string | undefined) {
+		this.updateSlide((s) => {
+			const next = { ...s, section: name };
+			if (name === undefined) delete next.section;
+			return next;
+		}, undefined, i);
+	}
+
+	/** Moves a whole section (its slides) before the section that starts at `toStart` (or to the end). */
+	moveSection(start: number, toStart: number) {
+		const slides = moveSectionBefore(this.content.slides, start, toStart);
+		if (slides === this.content.slides) return;
+		const cur = this.content.slides[this.current];
+		this.setSlides(slides);
+		this.current = Math.max(0, slides.indexOf(cur));
+	}
+
+	// ---------- Guides ----------
+
+	setGuides(g: { x: number[]; y: number[] }) {
+		const clean = (a: number[]) => [...new Set(a.map(Math.round))].sort((p, q) => p - q);
+		this.commit({ ...this.content, guides: { x: clean(g.x), y: clean(g.y) } });
 	}
 
 	// ---------- Theme / size ----------

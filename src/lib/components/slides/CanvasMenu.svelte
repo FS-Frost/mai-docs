@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Right-click menu of the slides canvas: actions for the selected element(s), or for the slide (background).
 	import type { Deck } from '../../slides/deck.svelte.ts';
-	import { LAYOUTS, type MediaEl, type TableEl } from '../../slides/model.ts';
+	import { isLineGeom, LAYOUTS, type MediaEl, type TableEl } from '../../slides/model.ts';
+	import { canGroup, canUngroup } from '../../slides/groups.ts';
 	import { deleteCol, deleteRow, insertCol, insertRow, merge, split, type CellRange } from '../../slides/table.ts';
 	import { t } from '../../i18n/index.svelte.ts';
 	import ContextMenu, { type MenuAt } from '../ContextMenu.svelte';
@@ -61,7 +62,7 @@
 			<button class="menu-item" onclick={run(actions.copy)}><Icon name="copy" size={16} />{t().ctx.copy}</button>
 			<button class="menu-item" onclick={run(() => (deck.selection = deck.slide.elements.filter((x) => !x.locked).map((x) => x.id)))}>{t().ctx.selectAll}</button>
 		{:else}
-			{#if one?.kind === 'shape' && one.geom !== 'line'}
+			{#if one?.kind === 'shape' && !isLineGeom(one.geom)}
 				<button class="menu-item" onclick={run(actions.editText)}><Icon name="textbox" size={16} />{t().ctx.editText}</button>
 				{@render sep()}
 			{:else if table}
@@ -99,6 +100,11 @@
 			<button class="menu-item" onclick={run(() => deck.arrange('forward'))}>{t().slides.forward}</button>
 			<button class="menu-item" onclick={run(() => deck.arrange('backward'))}>{t().slides.backward}</button>
 			<button class="menu-item" onclick={run(() => deck.arrange('back'))}>{t().slides.back}</button>
+			{#if canGroup(deck.slide.elements, deck.selection) || canUngroup(deck.slide.elements, deck.selection)}
+				{@render sep()}
+				{#if canGroup(deck.slide.elements, deck.selection)}<button class="menu-item" onclick={run(() => deck.group())}>{t().slides.group}<span class="ml-auto text-xs text-faint">Ctrl+G</span></button>{/if}
+				{#if canUngroup(deck.slide.elements, deck.selection)}<button class="menu-item" onclick={run(() => deck.ungroup())}>{t().slides.ungroup}<span class="ml-auto text-xs text-faint">Ctrl+Shift+G</span></button>{/if}
+			{/if}
 			{#if sel.length > 1}
 				{@render sep()}
 				<div class="px-3 pt-1 pb-0.5 text-xs text-faint">{t().ctx.align}</div>

@@ -1,6 +1,7 @@
 // Library CRUD. Every change is announced on BroadcastChannel('mai-library') so other tabs refresh.
 import { db, uid, type FileMeta, type Folder, type Kind } from './db.ts';
 import { folderMap, restoreTarget, subtree, trashRoots, wouldCycle } from './tree.ts';
+import { deleteVersions } from './versions.ts';
 
 export type { FileMeta, Folder, Kind };
 
@@ -147,6 +148,7 @@ export async function deleteForever(id: string) {
 		...blobKeys.map((k) => tx.objectStore('blobs').delete(k)),
 		tx.done
 	]);
+	await deleteVersions(id);
 	notify(id);
 }
 

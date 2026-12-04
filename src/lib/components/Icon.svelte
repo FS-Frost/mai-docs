@@ -104,7 +104,17 @@
 		folderPlus: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M12 10v6 M9 13h6',
 		move: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 13h6 M13 10.5l2.5 2.5-2.5 2.5',
 		viewList: 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
-		viewGrid: 'M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z'
+		viewGrid: 'M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z',
+		paint: 'M4 4h13v5H4z M17 6.5h3v5h-9v3 M10 14.5h2v6h-2z',
+		lineSpacing: 'M11 6h10 M11 12h10 M11 18h10 M5 4v16 M2.5 6.5 5 4l2.5 2.5 M2.5 17.5 5 20l2.5-2.5',
+		book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z M4 21V5 M8 7h7',
+		outline: 'M3 5h2 M8 5h13 M6 12h2 M11 12h10 M9 19h2 M14 19h7',
+		toc: 'M4 6h11 M4 12h16 M8 18h12 M18 6h2',
+		headerFooter: 'M5 3h14v18H5z M5 7h14 M5 17h14',
+		footnote: 'M4 8h11 M4 13h11 M4 18h7 M18 4v6 M16 6l2-2',
+		crop: 'M6 2v14a2 2 0 0 0 2 2h14 M2 6h14a2 2 0 0 1 2 2v14',
+		adjust: 'M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4',
+		sorter: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'
 	} as const;
 	export type IconName = keyof typeof ICONS;
 </script>

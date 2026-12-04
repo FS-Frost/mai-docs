@@ -18,7 +18,8 @@ export type Fill =
 	| { type: 'gradient'; kind?: 'linear' | 'radial'; angle: number; stops: GradStop[] }
 	/** Picture fill (stretched). */
 	| { type: 'image'; blobId: string };
-export type Line = { color: Color; width: number; dash?: 'solid' | 'dash' | 'dot' } | null;
+/** start/end: arrowhead at the line's first / last point (pptx a:headEnd / a:tailEnd). */
+export type Line = { color: Color; width: number; dash?: 'solid' | 'dash' | 'dot'; start?: 'arrow'; end?: 'arrow' } | null;
 
 export type Theme = {
 	id: string;
@@ -70,6 +71,8 @@ type Base = {
 	shadow?: Shadow;
 	/** Copied from an imported master/layout (decoration): drawn but not selectable, like in PowerPoint. */
 	locked?: boolean;
+	/** Group id: members are selected, moved, resized and rotated together (one level; pptx p:grpSp). */
+	group?: string;
 };
 
 /** Custom geometry subpath in its own w×h space (scaled to the element box). Commands: absolute M L C Q Z. */
@@ -88,9 +91,28 @@ export type ShapeEl = Base & {
 	anchor: 'top' | 'middle' | 'bottom';
 	/** Text box: grows with its text when autofit is on. */
 	textbox?: boolean;
+	/** Connector (line geoms): ends glued to connection sites of other elements (a = first point, b = last). */
+	conn?: { a?: ConnEnd; b?: ConnEnd };
 };
+
+/** site: 0 top, 1 left, 2 bottom, 3 right (PowerPoint's rectangle connection sites). */
+export type ConnEnd = { el: string; site: number };
+
+/** Line-like geometries: drawn as a stroke between the box corners (flips pick the corners), no text. */
+export const LINE_GEOMS: ReadonlySet<string> = new Set(['line', 'straightConnector1', 'bentConnector3', 'curvedConnector3']);
+export const isLineGeom = (g: string) => LINE_GEOMS.has(g);
 /** crop: fractions trimmed from each side (srcRect). svgBlobId: original SVG (written next to the PNG). */
-export type ImageEl = Base & { kind: 'image'; blobId: string; alt?: string; crop?: { l: number; t: number; r: number; b: number }; svgBlobId?: string };
+/** transparency 0..1, brightness / contrast -1..1 (pptx a:alphaModFix / a:lum). */
+export type ImageEl = Base & {
+	kind: 'image';
+	blobId: string;
+	alt?: string;
+	crop?: { l: number; t: number; r: number; b: number };
+	svgBlobId?: string;
+	transparency?: number;
+	brightness?: number;
+	contrast?: number;
+};
 
 export type TableCell = {
 	text?: JSONContent;
@@ -135,10 +157,16 @@ export type El = ShapeEl | ImageEl | TableEl | ChartEl | MediaEl | IconEl;
 
 export type Transition = { type: 'none' | 'fade' | 'push' | 'wipe' | 'cover' | 'zoom'; dir?: 'l' | 'r' | 'u' | 'd'; dur: number };
 export const TRANSITIONS: Transition['type'][] = ['none', 'fade', 'push', 'wipe', 'cover', 'zoom'];
-export type AnimEffect = 'appear' | 'fade' | 'fly' | 'zoom' | 'wipe';
+/** entr/exit: appear (exit: disappear), fade, fly, zoom, wipe; emph: pulse, spin, teeter, blink; path: line, arc, custom. */
+export type AnimEffect = 'appear' | 'fade' | 'fly' | 'zoom' | 'wipe' | 'pulse' | 'spin' | 'teeter' | 'blink' | 'line' | 'arc' | 'custom';
+export type AnimKind = 'entr' | 'emph' | 'exit' | 'path';
 export const ANIM_EFFECTS: AnimEffect[] = ['appear', 'fade', 'fly', 'zoom', 'wipe'];
-/** Entrance animation. List order = play order; 'click' starts a new step, 'with'/'after' join the current one. */
-export type Anim = { id: string; el: string; effect: AnimEffect; dir?: 'l' | 'r' | 'u' | 'd'; dur: number; delay?: number; trigger: 'click' | 'with' | 'after' };
+export { animSteps, hiddenAt, stepTimeline } from './motion.ts';
+/**
+ * Animation. List order = play order; 'click' starts a new step, 'with'/'after' join the current one.
+ * kind: absent = entrance. path (kind 'path'): SVG M/L/C in px relative to the element's position before it; dist = preset length.
+ */
+export type Anim = { id: string; el: string; kind?: AnimKind; effect: AnimEffect; dir?: 'l' | 'r' | 'u' | 'd'; dur: number; delay?: number; trigger: 'click' | 'with' | 'after'; path?: string; dist?: number };
 
 export type Slide = {
 	id: string;
@@ -147,6 +175,8 @@ export type Slide = {
 	elements: El[];
 	notes: string;
 	hidden?: boolean;
+	/** This slide starts a section with this name (PowerPoint sections; p14:sectionLst). */
+	section?: string;
 	transition?: Transition;
 	anims?: Anim[];
 	/** Imported <p:timing> kept as-is for re-export while `anims` stay as imported (compared with `animsFrom`). */
@@ -154,7 +184,8 @@ export type Slide = {
 	animsFrom?: string;
 };
 
-export type SlidesContent = { v: 1; size: { w: number; h: number }; theme: Theme; slides: Slide[] };
+/** guides: user guides (View → Guides) in logical px; x = vertical lines, y = horizontal lines. */
+export type SlidesContent = { v: 1; size: { w: number; h: number }; theme: Theme; slides: Slide[]; guides?: { x: number[]; y: number[] } };
 
 export const SIZES = { '16:9': { w: 1280, h: 720 }, '4:3': { w: 960, h: 720 } } as const;
 
@@ -221,46 +252,7 @@ export function blobIds(c: SlidesContent): string[] {
 	return [...out];
 }
 
-/** Click steps of a slide's animations: `stepOf` = 1-based step at which each anim plays. */
-export function animSteps(s: Pick<Slide, 'anims'>): { steps: number; stepOf: Map<string, number> } {
-	const stepOf = new Map<string, number>();
-	let step = 0;
-	for (const [i, a] of (s.anims ?? []).entries()) {
-		if (a.trigger === 'click' || i === 0) step++;
-		stepOf.set(a.id, step);
-	}
-	return { steps: step, stepOf };
-}
-
-/** Anims of a step with absolute start delays ('with' = with the previous, 'after' = when the previous ends), by element. */
-export function stepTimeline(s: Pick<Slide, 'anims'>, step: number): { entering: Map<string, Anim>; length: number } {
-	const { stepOf } = animSteps(s);
-	const entering = new Map<string, Anim>();
-	// Like PowerPoint: effects run in groups; 'with' joins the current group, 'after' starts a group when it ends.
-	let groupStart = 0;
-	let groupEnd = 0;
-	let first = true;
-	for (const a of s.anims ?? []) {
-		if (stepOf.get(a.id) !== step) continue;
-		if (a.trigger === 'after' && !first) groupStart = groupEnd;
-		first = false;
-		const start = groupStart + (a.delay ?? 0);
-		const dur = a.effect === 'appear' ? 0 : a.dur;
-		entering.set(a.el, { ...a, delay: start, dur });
-		groupEnd = Math.max(groupEnd, start + dur);
-	}
-	return { entering, length: groupEnd };
-}
-
-/** Elements hidden at a step (entrance animations not played yet). */
-export function hiddenAt(s: Pick<Slide, 'anims'>, step: number): Set<string> {
-	const { stepOf } = animSteps(s);
-	const out = new Set<string>();
-	for (const a of s.anims ?? []) if ((stepOf.get(a.id) ?? 0) > step) out.add(a.el);
-	return out;
-}
-
-export const hasText = (e: El): e is ShapeEl => e.kind === 'shape' && e.geom !== 'line';
+export const hasText = (e: El): e is ShapeEl => e.kind === 'shape' && !LINE_GEOMS.has(e.geom);
 
 export const slideBackground = (c: SlidesContent, s: Slide) => s.background ?? c.theme.background;
 

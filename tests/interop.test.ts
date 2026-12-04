@@ -99,4 +99,34 @@ describe('docx interop', () => {
 		expect(html).toContain('<table>');
 		expect(html).toContain('<p>a</p>');
 	});
+
+	test('structure (table of contents, footnotes, header/footer) is well-formed and readable by mammoth', async () => {
+		const h = (text: string) => ({ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text }] });
+		const doc = await buildDocx(
+			{
+				type: 'doc',
+				content: [
+					{ type: 'tableOfContents' },
+					h('Uno'),
+					{ type: 'paragraph', content: [{ type: 'text', text: 'Con nota' }, { type: 'footnote', attrs: { text: 'La nota' } }] },
+					h('Dos'),
+					{ type: 'table', attrs: { borderWidth: 0 }, content: [{ type: 'tableRow', content: [{ type: 'tableCell', attrs: { background: '#d9ead3' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'c' }] }] }] }] }
+				]
+			},
+			{ ...defaultPage('es'), header: { text: 'Cabecera', align: 'left' }, footer: { text: '{page}/{pages}', align: 'center' } },
+			async () => null
+		);
+		const bytes = new Uint8Array(await docxBytes(doc));
+		const { names, ct } = checkXmlParts(bytes);
+		expect(names).toContain('word/footnotes.xml');
+		expect(ct).toContain('footnotes+xml');
+		expect(ct).toContain('header+xml');
+		expect(ct).toContain('footer+xml');
+		const { value: html, messages } = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) });
+		expect(messages.filter((m) => m.type === 'error')).toEqual([]);
+		expect(html).toContain('href="#_Toc_mai_1"');
+		expect(html).toContain('id="_Toc_mai_2"');
+		expect(html).toContain('La nota');
+		expect(html).toMatch(/footnote-ref-1/);
+	});
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Slide strip: click to select, drag to reorder, context menu (duplicate / skip / delete), keyboard ↑↓.
+	// Slide strip: click to select, drag to reorder, context menu (duplicate / skip / delete / sections), keyboard ↑↓.
+	// Sections show as headers before their first slide; a collapsed section hides its slides here only.
 	import type { Deck } from '../../slides/deck.svelte.ts';
 	import { LAYOUTS } from '../../slides/model.ts';
 	import { toast } from '../../client/toast.svelte.ts';
@@ -7,6 +8,8 @@
 	import Icon from '../Icon.svelte';
 	import Menu from '../Menu.svelte';
 	import SlideView from './SlideView.svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { addSection, removeSection, renameSection, sectionLabel } from './sections.ts';
 
 	let { deck, readonly = false }: { deck: Deck; readonly?: boolean } = $props();
 
@@ -15,6 +18,29 @@
 	let dragFrom = $state<number | null>(null);
 	let dropAt = $state<number | null>(null);
 	let menu = $state<{ i: number; x: number; y: number } | null>(null);
+	/** Ids of the first slide of each collapsed section. */
+	const collapsed = new SvelteSet<string>();
+	const secs = $derived(deck.sections);
+	/** Section (index into secs) of each slide. */
+	const secOf = $derived.by(() => {
+		const out: number[] = [];
+		secs.forEach((s, k) => {
+			for (let i = s.start; i <= s.end; i++) out[i] = k;
+		});
+		return out;
+	});
+	const isHidden = (i: number) => {
+		const s = secs[secOf[i]];
+		return !!s && s.name !== null && i !== s.start && collapsed.has(deck.content.slides[s.start].id);
+	};
+	// Going to a slide inside a collapsed section expands it.
+	$effect(() => {
+		const s = secs[secOf[deck.current]];
+		if (s && deck.current !== s.start) {
+			const id = deck.content.slides[s.start]?.id;
+			if (id && collapsed.has(id)) collapsed.delete(id);
+		}
+	});
 
 	function remove(i: number) {
 		if (!deck.deleteSlide(i)) toast.warn(t().slides.lastSlide);
@@ -49,7 +75,28 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<ol class="flex-1 space-y-2 overflow-x-hidden overflow-y-auto p-2 outline-none [scrollbar-width:thin]" tabindex="0" onkeydown={key}>
 		{#each deck.content.slides as s, i (s.id)}
+			{#if s.section !== undefined}
+				{@const sec = secs[secOf[i]]}
+				<li class="flex items-center gap-1 pt-1 text-xs font-medium text-muted" data-section={i}>
+					<button
+						class="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-surface-2"
+						aria-expanded={!collapsed.has(s.id)}
+						title={collapsed.has(s.id) ? t().slides.expand : t().slides.collapse}
+						onclick={() => (collapsed.has(s.id) ? collapsed.delete(s.id) : collapsed.add(s.id))}
+						ondblclick={() => !readonly && renameSection(deck, i)}
+						oncontextmenu={(e) => {
+							e.preventDefault();
+							menu = { i, x: e.clientX, y: e.clientY };
+						}}
+					>
+						<Icon name={collapsed.has(s.id) ? 'chevronRight' : 'chevronDown'} size={12} />
+						<span class="truncate">{sectionLabel(s.section)}</span>
+						<span class="ml-auto shrink-0 font-normal text-faint">{sec ? sec.end - sec.start + 1 : 1}</span>
+					</button>
+				</li>
+			{/if}
 			<li
+				hidden={isHidden(i)}
 				data-thumb={i}
 				class="flex gap-1.5 {dropAt === i && dragFrom !== null && dragFrom !== i ? 'border-t-2 border-accent pt-1' : ''}"
 				draggable={!readonly}
@@ -113,5 +160,12 @@
 			{deck.content.slides[i]?.hidden ? t().slides.showSlide : t().slides.hideSlide}
 		</button>
 		<button class="menu-item text-bad" disabled={readonly} onclick={() => ((menu = null), remove(i))}>{t().slides.deleteSlide}</button>
+		<div class="my-1 border-t border-line"></div>
+		{#if deck.content.slides[i]?.section === undefined}
+			<button class="menu-item" disabled={readonly} onclick={() => (addSection(deck, i), (menu = null))}>{t().slides.addSection}</button>
+		{:else}
+			<button class="menu-item" disabled={readonly} onclick={() => (renameSection(deck, i), (menu = null))}>{t().slides.renameSection}</button>
+			<button class="menu-item" disabled={readonly} onclick={() => (removeSection(deck, i), (menu = null))}>{t().slides.removeSection}</button>
+		{/if}
 	</div>
 {/if}

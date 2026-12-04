@@ -1,6 +1,7 @@
 // Document images. Content JSON stores `mai-blob:<id>`; while editing, the editor sees `blob:` URLs.
 // hydrate() swaps refs → object URLs before loading into the editor, dehydrate() swaps back before saving.
 import { db, uid } from './db.ts';
+import { versionsText } from './versions.ts';
 
 export const BLOB_PREFIX = 'mai-blob:';
 
@@ -65,8 +66,9 @@ export function dehydrate<T>(json: T): T {
 }
 
 /** Removes images no longer referenced by the document content. */
+/** Deletes the file's images no longer referenced by its content or by any of its saved versions. */
 export async function pruneBlobs(docId: string, json: unknown) {
-	const text = JSON.stringify(json);
+	const text = JSON.stringify(json) + (await versionsText(docId));
 	const d = await db();
 	for (const b of await blobsOf(docId)) if (!text.includes(b.id)) await d.delete('blobs', b.id);
 }

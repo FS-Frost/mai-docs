@@ -2,10 +2,13 @@
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { page as kitPage } from '$app/state';
 	import EditorHeader from '#lib/components/EditorHeader.svelte';
+	import VersionsDialog from '#lib/components/VersionsDialog.svelte';
+	import { autoVersion } from '#lib/storage/versions.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import Canvas from '#lib/components/slides/Canvas.svelte';
 	import Thumbs from '#lib/components/slides/Thumbs.svelte';
+	import SlideSorter from '#lib/components/slides/SlideSorter.svelte';
 	import SlidesToolbar from '#lib/components/slides/SlidesToolbar.svelte';
 	import ThemeDialog from '#lib/components/slides/ThemeDialog.svelte';
 	import Present from '#lib/components/slides/Present.svelte';
@@ -31,6 +34,11 @@
 	import { toast } from '#lib/client/toast.svelte.ts';
 	import { withBase } from '#lib/client/base.ts';
 	import { openPresenterWindow } from '#lib/slides/present.ts';
+	import SlidesFindBar from '#lib/components/slides/SlidesFindBar.svelte';
+	import { rasterize } from '#lib/slides/raster.ts';
+	import { notesText } from '#lib/slides/tools.ts';
+	import type { Slide } from '#lib/slides/model.ts';
+	import { zipSync } from 'fflate';
 
 	const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 	const id = $derived(kitPage.params.id ?? '');
@@ -53,9 +61,97 @@
 	let fromSheetOpen = $state(false);
 	let chartEdit = $state<string | null>(null);
 
+	let versionsOpen = $state(false);
+	let findOpen = $state(false);
+	let replaceOpen = $state(false);
+
+	// View options (remembered per browser): ruler, grid, snap to grid, guides.
+	const pref = (k: string, d: boolean) => (typeof localStorage === 'undefined' ? d : (localStorage.getItem(k) ?? (d ? '1' : '0')) === '1');
+	let view = $state({ ruler: pref('mai.slidesRuler', false), grid: pref('mai.slidesGrid', false), snap: pref('mai.slidesSnap', false), guides: pref('mai.slidesGuides', true) });
+	const VIEW_KEYS = { ruler: 'mai.slidesRuler', grid: 'mai.slidesGrid', snap: 'mai.slidesSnap', guides: 'mai.slidesGuides' } as const;
+	function toggleView(k: keyof typeof VIEW_KEYS) {
+		view[k] = !view[k];
+		localStorage.setItem(VIEW_KEYS[k], view[k] ? '1' : '0');
+	}
+	let sorterOpen = $state(false);
+
+	function addGuide(axis: 'x' | 'y') {
+		if (!deck) return;
+		const g = deck.content.guides ?? { x: [], y: [] };
+		const mid = Math.round((axis === 'x' ? deck.content.size.w : deck.content.size.h) / 2);
+		let at = mid;
+		while (g[axis].includes(at)) at += 20;
+		deck.setGuides({ ...g, [axis]: [...g[axis], at] });
+		if (!view.guides) toggleView('guides');
+	}
+
+	// ---------- PNG / notes export ----------
+
+	let exportSlide = $state<Slide | null>(null);
+	let exportHost = $state<HTMLDivElement>();
+	let exporting = $state(false);
+	/** Exported width: 1920 px for 16:9 (scale 1.5 of the logical 1280). */
+	const PNG_SCALE = 1.5;
+
+	async function slidePng(s: Slide): Promise<Blob> {
+		exportSlide = s;
+		await tick();
+		const host = exportHost!;
+		await Promise.all([...host.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+		// Charts draw asynchronously (Chart.js): give them a moment.
+		await new Promise((r) => setTimeout(r, host.querySelector('canvas') ? 500 : 50));
+		const { w, h } = deck!.content.size;
+		return rasterize(host.firstElementChild as HTMLElement, w, h, PNG_SCALE);
+	}
+
+	async function exportPng(all: boolean) {
+		if (!deck || !meta || exporting) return;
+		exporting = true;
+		deck.stopEditing();
+		try {
+			if (!all) {
+				const blob = await slidePng(deck.slide);
+				const name = fileName(`${meta.title} - ${deck.current + 1}`, '.png');
+				const res = await saveAs(blob, { name, mime: 'image/png', ext: '.png', description: 'PNG' });
+				if (res) toast.success(res === 'downloaded' ? t().file.downloaded(name) : t().file.savedToDisk(res.name));
+			} else {
+				const files: Record<string, Uint8Array> = {};
+				const pad = String(deck.content.slides.length).length;
+				for (const [i, s] of deck.content.slides.entries()) files[`${t().slides.slideLabel(i + 1).replace(/\d+$/, String(i + 1).padStart(pad, '0'))}.png`] = new Uint8Array(await (await slidePng(s)).arrayBuffer());
+				const zip = zipSync(files, { level: 0 });
+				const name = fileName(meta.title, '.zip');
+				const res = await saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), { name, mime: 'application/zip', ext: '.zip', description: 'ZIP' });
+				if (res) toast.success(res === 'downloaded' ? t().file.downloaded(name) : t().file.savedToDisk(res.name));
+			}
+		} catch (e) {
+			console.error(e);
+			toast.error(t().file.exportFailed, { detail: String((e as Error)?.message ?? e) });
+		} finally {
+			exportSlide = null;
+			exporting = false;
+		}
+	}
+
+	async function exportNotes() {
+		if (!deck || !meta) return;
+		const name = fileName(meta.title, '.txt');
+		const blob = new Blob([notesText(deck.content, t().slides.slideLabel)], { type: 'text/plain;charset=utf-8' });
+		const res = await saveAs(blob, { name, mime: 'text/plain', ext: '.txt', description: 'TXT' });
+		if (res) toast.success(res === 'downloaded' ? t().file.downloaded(name) : t().file.savedToDisk(res.name));
+	}
+
+	/** Restores a version: stop autosave (so the current state is not written back), store the version, reload. */
+	async function restoreVersion(content: unknown) {
+		await autosave.flush();
+		autosave.destroy();
+		await saveContent(id, content);
+		location.reload();
+	}
+
 	const autosave = createAutosave(async () => {
 		if (!deck || readonly) return;
 		meta = await saveContent(id, deck.content);
+		void autoVersion(id, $state.snapshot(deck.content));
 	});
 
 	onMount(async () => {
@@ -67,6 +163,8 @@
 		}
 		meta = m;
 		lock = await acquireFileLock(id);
+		// Version history: snapshot of the file as it was opened (when it changed since the last version).
+		if (!lock.readonly) void autoVersion(id, content);
 		readonly = lock.readonly;
 		handleName = (await getHandle(id))?.name ?? null;
 		const d = new Deck(content);
@@ -212,6 +310,10 @@
 			e.preventDefault();
 			presentWindowed = false;
 			presenting = e.shiftKey || mod ? (deck?.current ?? 0) : 0;
+		} else if (mod && !e.altKey && (e.key.toLowerCase() === 'f' || e.key.toLowerCase() === 'h')) {
+			e.preventDefault();
+			findOpen = true;
+			replaceOpen = e.key.toLowerCase() === 'h' && !readonly;
 		} else if (mod && e.key.toLowerCase() === 'p') {
 			e.preventDefault();
 			void printPdf();
@@ -238,15 +340,34 @@
 				<Menu label={t().file.menuFile} align="right" disabled={!deck}>
 					{#snippet children(close)}
 						<button class="menu-item" onclick={() => (close(), save())}><Icon name="save" size={16} />{t().file.saveToDisk}{#if handleName}<span class="ml-auto pl-3 text-xs text-faint">{handleName}</span>{/if}</button>
+						<button class="menu-item" onclick={() => (close(), (versionsOpen = true))}><Icon name="restore" size={16} />{t().versions.title}…</button>
 						<div class="my-1 border-t border-line"></div>
 						<p class="px-3 pt-1 pb-0.5 text-xs text-faint">{t().doc.exportAs}</p>
 						<button class="menu-item" onclick={() => (close(), exportPptx())}><Icon name="download" size={16} />{t().slides.fmtPptx}</button>
 						<button class="menu-item" onclick={() => (close(), printPdf())}><Icon name="print" size={16} />{t().slides.fmtPdf}</button>
+						<button class="menu-item" disabled={exporting} onclick={() => (close(), exportPng(false))}><Icon name="image" size={16} />{t().slides.exportPng}</button>
+						<button class="menu-item" disabled={exporting} onclick={() => (close(), exportPng(true))}><Icon name="image" size={16} />{t().slides.exportAllPng}</button>
+						<button class="menu-item" onclick={() => (close(), exportNotes())}><Icon name="download" size={16} />{t().slides.exportNotes}</button>
 						<div class="my-1 border-t border-line"></div>
 						<button class="menu-item" onclick={() => (close(), (presentWindowed = false), (presenting = 0))}><Icon name="present" size={16} />{t().slides.presentFromStart}<span class="ml-auto text-xs text-faint">F5</span></button>
 						<button class="menu-item" onclick={() => (close(), presentWithPresenter())}><Icon name="monitor" size={16} />{t().slides.presentWithPresenter}</button>
 					{/snippet}
 				</Menu>
+				<Menu label={t().slides.view} align="right" disabled={!deck}>
+					{#snippet children(close)}
+						<button class="menu-item" aria-pressed={sorterOpen} onclick={() => (close(), (sorterOpen = !sorterOpen))}><span class="w-4">{#if sorterOpen}<Icon name="check" size={14} />{/if}</span>{t().slides.sorter}</button>
+						<div class="my-1 border-t border-line"></div>
+						{#each [['ruler', t().slides.showRuler], ['grid', t().slides.showGrid], ['snap', t().slides.snapToGrid], ['guides', t().slides.showGuides]] as const as [k, label] (k)}
+							<button class="menu-item" aria-pressed={view[k]} onclick={() => (close(), toggleView(k))}><span class="w-4">{#if view[k]}<Icon name="check" size={14} />{/if}</span>{label}</button>
+						{/each}
+						<div class="my-1 border-t border-line"></div>
+						<button class="menu-item" disabled={readonly} onclick={() => (close(), addGuide('x'))}><span class="w-4"></span>{t().slides.addGuideV}</button>
+						<button class="menu-item" disabled={readonly} onclick={() => (close(), addGuide('y'))}><span class="w-4"></span>{t().slides.addGuideH}</button>
+						<button class="menu-item" disabled={readonly || !(deck?.content.guides?.x.length || deck?.content.guides?.y.length)} onclick={() => (close(), deck?.setGuides({ x: [], y: [] }))}><span class="w-4"></span>{t().slides.clearGuides}</button>
+						<p class="max-w-60 px-3 pt-1.5 pb-1 text-[0.7rem] leading-snug text-faint">{t().slides.guideHint}</p>
+					{/snippet}
+				</Menu>
+				<button class="tb" title="{t().doc.find} (Ctrl+F)" aria-label={t().doc.find} aria-pressed={findOpen} disabled={!deck} onclick={() => (findOpen = !findOpen)}><Icon name="search" /></button>
 			{/snippet}
 			{#snippet actions()}
 				<button class="btn btn-primary ml-1 !py-1" disabled={!deck} onclick={() => ((presentWindowed = false), (presenting = deck?.current ?? 0))}><Icon name="present" size={16} /><span class="hidden sm:inline">{t().slides.present}</span></button>
@@ -258,9 +379,19 @@
 				<div class="border-b border-warn/40 bg-warn/10 px-4 py-1.5 text-sm text-warn">{t().file.readOnlyDetail}</div>
 			{/if}
 			<div class="flex min-h-0 flex-1">
+				{#if sorterOpen}
+				<div class="relative flex min-w-0 flex-1 flex-col">
+					<div class="flex items-center gap-2 border-b border-line bg-surface px-3 py-1.5 text-sm">
+						<span class="font-medium">{t().slides.sorter}</span>
+						<button class="btn ml-auto !py-0.5" onclick={() => (sorterOpen = false)}><Icon name="chevronLeft" size={14} />{t().slides.backToEditor}</button>
+					</div>
+					<div class="min-h-0 flex-1"><SlideSorter {deck} {readonly} onopen={() => (sorterOpen = false)} /></div>
+				</div>
+				{:else}
 				<div class="hidden md:flex"><Thumbs {deck} {readonly} /></div>
-				<div class="flex min-w-0 flex-1 flex-col">
-					<div class="min-h-0 flex-1"><Canvas bind:this={canvas} {deck} fileId={id} {readonly} oneditchart={(el) => ((chartEdit = el.id), (motionOpen = false))}
+				<div class="relative flex min-w-0 flex-1 flex-col">
+					{#if findOpen}<SlidesFindBar {deck} bind:replace={replaceOpen} {readonly} onclose={() => (findOpen = false)} />{/if}
+					<div class="min-h-0 flex-1"><Canvas bind:this={canvas} {deck} fileId={id} {readonly} showRuler={view.ruler} showGrid={view.grid} gridSnap={view.snap} showGuides={view.guides} rulerUnit={i18n.locale === 'es' ? 'cm' : 'in'} oneditchart={(el) => ((chartEdit = el.id), (motionOpen = false))}
 							onmotion={() => ((motionOpen = true), (chartEdit = null))}
 							ontheme={() => (themeOpen = true)}
 							onreplaceicon={(elId) => ((iconReplace = elId), (iconOpen = true))}
@@ -293,6 +424,7 @@
 						}}
 						/>
 					{/if}
+				{/if}
 			</div>
 		{:else}
 			<div class="grid flex-1 place-items-center text-muted">{t().common.loading}</div>
@@ -322,6 +454,15 @@
 			<div class="print-slide"><SlideView content={deck.content} slide={s} scale={1} /></div>
 		{/each}
 	</div>
+{/if}
+
+{#if exportSlide && deck}
+	<!-- Off-screen render of the slide being exported as PNG. -->
+	<div bind:this={exportHost} class="pointer-events-none fixed top-0 -left-[100000px]" aria-hidden="true"><SlideView content={deck.content} slide={exportSlide} scale={1} /></div>
+{/if}
+
+{#if versionsOpen}
+	<VersionsDialog fileId={id} kind="slides" {readonly} current={() => (deck ? $state.snapshot(deck.content) : null)} onrestore={restoreVersion} onclose={() => (versionsOpen = false)} />
 {/if}
 
 <style>

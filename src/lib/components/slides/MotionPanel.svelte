@@ -1,9 +1,11 @@
 <script lang="ts">
-	// Side panel: slide transition + entrance animations of the current slide (order, trigger, effect, timing).
+	// Side panel: slide transition + animations of the current slide (entrance, emphasis, exit, motion paths: order,
+	// trigger, effect, timing).
 	// Preview plays the steps in a small slide view.
 	import { onDestroy } from 'svelte';
 	import type { Deck } from '../../slides/deck.svelte.ts';
-	import { ANIM_EFFECTS, animSteps, hiddenAt, stepTimeline, textOf, TRANSITIONS, type Anim, type El, type Transition } from '../../slides/model.ts';
+	import { textOf, TRANSITIONS, type Anim, type AnimEffect, type El, type Transition } from '../../slides/model.ts';
+	import { ANIM_KINDS, animKind, animSteps, EFFECTS, hasDir, instant, pathFor, playingView, stateAt, stepTimeline } from '../../slides/motion.ts';
 	import { t } from '../../i18n/index.svelte.ts';
 	import Icon from '../Icon.svelte';
 	import Menu from '../Menu.svelte';
@@ -26,9 +28,17 @@
 	}
 
 	const setTr = (p: Partial<Transition>) => deck.setTransition({ ...tr, ...p });
+	const effectLabel = (a: Pick<Anim, 'kind' | 'effect'>) => (animKind(a) === 'exit' ? t().slides.exitAnims[a.effect as 'fade'] : t().slides.anims[a.effect]);
+	/** Path presets are regenerated when their effect, direction or distance changes. */
+	function update(a: Anim, p: Partial<Anim>) {
+		const n = { ...a, ...p };
+		if (animKind(n) === 'path' && n.effect !== 'custom' && ('effect' in p || 'dir' in p || 'dist' in p)) p = { ...p, dir: n.dir ?? 'r', path: pathFor(n.effect, n.dir ?? 'r', n.dist ?? 200) };
+		if ('effect' in p && hasDir(n) && !n.dir) p = { ...p, dir: animKind(n) === 'path' ? 'r' : 'd' };
+		deck.updateAnim(a.id, p);
+	}
 
 	// ---------- Preview ----------
-	let pv = $state<{ step: number; entering: Map<string, Anim> } | null>(null);
+	let pv = $state<{ step: number; playing: Map<string, Anim[]> | null } | null>(null);
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	function preview() {
 		stop();
@@ -38,11 +48,11 @@
 				timers.push(setTimeout(() => (pv = null), 900));
 				return;
 			}
-			const { entering, length } = stepTimeline(slide, step);
-			pv = { step, entering };
+			const { playing, length } = stepTimeline(slide, step);
+			pv = { step, playing };
 			timers.push(setTimeout(() => run(step + 1), length + 600));
 		};
-		pv = { step: 0, entering: new Map() };
+		pv = { step: 0, playing: null };
 		timers.push(setTimeout(() => run(1), 400));
 	}
 	function stop() {
@@ -52,6 +62,7 @@
 	}
 	onDestroy(stop);
 	const pvScale = $derived(296 / deck.content.size.w);
+	const view = $derived(pv ? (pv.playing ? playingView(slide, pv.step) : stateAt(slide, pv.step)) : null);
 </script>
 
 <aside class="no-print flex w-80 shrink-0 flex-col overflow-y-auto border-l border-line bg-surface" aria-label={t().slides.motion}>
@@ -62,7 +73,7 @@
 
 	<div class="p-3">
 		<div class="overflow-hidden rounded ring-1 ring-line">
-			<SlideView content={deck.content} {slide} scale={pvScale} thumb hiddenIds={pv ? hiddenAt(slide, pv.step) : null} entering={pv?.entering ?? null} />
+			<SlideView content={deck.content} {slide} scale={pvScale} thumb hiddenIds={view?.hidden ?? null} offsets={view?.offset ?? null} playing={pv?.playing ?? null} />
 		</div>
 		<button class="btn mt-2 w-full justify-center" disabled={!anims.length} onclick={() => (pv ? stop() : preview())}><Icon name="play" size={14} />{t().slides.preview}</button>
 	</div>
@@ -96,7 +107,10 @@
 			<h3 class="flex-1 text-xs font-medium text-muted">{t().slides.animations}</h3>
 			<Menu label={t().slides.addAnim} triggerClass="btn !py-0.5 text-xs" disabled={!deck.selection.length}>
 				{#snippet children(close)}
-					{#each ANIM_EFFECTS as k (k)}<button class="menu-item" onclick={() => (close(), deck.addAnim(k))}>{t().slides.anims[k]}</button>{/each}
+					{#each ANIM_KINDS as kind (kind)}
+						<p class="px-3 pt-1.5 pb-0.5 text-xs text-faint">{t().slides.animKinds[kind]}</p>
+						{#each EFFECTS[kind].filter((e) => e !== 'custom') as k (k)}<button class="menu-item" onclick={() => (close(), deck.addAnim(k, kind))}>{effectLabel({ kind, effect: k })}</button>{/each}
+					{/each}
 				{/snippet}
 			</Menu>
 		</div>
@@ -110,24 +124,30 @@
 				<li class="rounded border p-2 {deck.selection.includes(a.el) ? 'border-accent' : 'border-line'}">
 					<div class="mb-1.5 flex items-center gap-1">
 						<span class="w-5 text-xs text-faint tabular-nums">{a.trigger === 'click' || i === 0 ? steps.stepOf.get(a.id) : ''}</span>
+						<span class="rounded px-1 text-[0.65rem] font-medium {animKind(a) === 'entr' ? 'bg-accent/15 text-accent' : animKind(a) === 'exit' ? 'bg-bad/15 text-bad' : animKind(a) === 'emph' ? 'bg-warn/15 text-warn' : 'bg-surface-2 text-muted'}">{t().slides.animKinds[animKind(a)]}</span>
 						<button class="min-w-0 flex-1 truncate text-left text-xs font-medium hover:underline" onclick={() => (deck.selection = [a.el])}>{label(el)}</button>
 						<button class="tb !p-0.5" aria-label={t().slides.moveUp} title={t().slides.moveUp} disabled={i === 0} onclick={() => deck.moveAnim(a.id, -1)}><Icon name="chevronUp" size={14} /></button>
 						<button class="tb !p-0.5" aria-label={t().slides.moveDown} title={t().slides.moveDown} disabled={i === anims.length - 1} onclick={() => deck.moveAnim(a.id, 1)}><Icon name="chevronDown" size={14} /></button>
 						<button class="tb !p-0.5 hover:text-bad" aria-label={t().common.delete} title={t().common.delete} onclick={() => deck.removeAnim(a.id)}><Icon name="x" size={14} /></button>
 					</div>
 					<div class="grid grid-cols-2 gap-1.5">
-						<select class="select text-xs" aria-label={t().slides.addAnim} value={a.effect} onchange={(e) => deck.updateAnim(a.id, { effect: (e.currentTarget as HTMLSelectElement).value as Anim['effect'] })}>
-							{#each ANIM_EFFECTS as k (k)}<option value={k}>{t().slides.anims[k]}</option>{/each}
+						<select class="select text-xs" aria-label={t().slides.addAnim} value={a.effect} onchange={(e) => update(a, { effect: (e.currentTarget as HTMLSelectElement).value as AnimEffect })}>
+							{#each EFFECTS[animKind(a)].filter((k) => k !== 'custom' || a.effect === 'custom') as k (k)}<option value={k}>{effectLabel({ kind: a.kind, effect: k })}</option>{/each}
 						</select>
 						<select class="select text-xs" aria-label={t().slides.trigger} value={a.trigger} onchange={(e) => deck.updateAnim(a.id, { trigger: (e.currentTarget as HTMLSelectElement).value as Anim['trigger'] })}>
 							{#each ['click', 'with', 'after'] as const as k (k)}<option value={k}>{t().slides.triggers[k]}</option>{/each}
 						</select>
-						{#if a.effect === 'fly' || a.effect === 'wipe'}
-							<select class="select col-span-2 text-xs" aria-label={t().slides.direction} value={a.dir ?? 'd'} onchange={(e) => deck.updateAnim(a.id, { dir: (e.currentTarget as HTMLSelectElement).value as 'l' })}>
+						{#if hasDir(a)}
+							<select class="select {animKind(a) === 'path' ? '' : 'col-span-2'} text-xs" aria-label={t().slides.direction} value={a.dir ?? 'd'} onchange={(e) => update(a, { dir: (e.currentTarget as HTMLSelectElement).value as 'l' })}>
 								{#each DIRS as d (d)}<option value={d}>{t().slides.dirs[d]}</option>{/each}
 							</select>
 						{/if}
-						{#if a.effect !== 'appear'}
+						{#if animKind(a) === 'path' && a.effect !== 'custom'}
+							<label class="flex items-center gap-1 text-xs text-muted" title={t().slides.distance}
+								>px<input class="input w-full !px-1 text-xs" type="number" min="10" max="2000" step="10" aria-label={t().slides.distance} value={a.dist ?? 200} onchange={(e) => update(a, { dist: Math.max(10, Math.round(Number((e.currentTarget as HTMLInputElement).value) || 200)) })} /></label
+							>
+						{/if}
+						{#if !instant(a)}
 							<label class="flex items-center gap-1 text-xs text-muted"
 								>{t().slides.duration}<input class="input w-full !px-1 text-xs" type="number" min="0.1" max="20" step="0.1" value={a.dur / 1000} onchange={(e) => deck.updateAnim(a.id, { dur: Math.round(Math.max(0.1, Number((e.currentTarget as HTMLInputElement).value) || 0.5) * 1000) })} /></label
 							>

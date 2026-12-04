@@ -1,8 +1,9 @@
 <script lang="ts">
 	// A slide at a given scale. Children (interaction overlays) are drawn in logical coordinates on top.
-	// Presenting passes the elements still hidden by entrance animations and the ones entering now.
+	// Presenting passes the elements hidden at the current step, motion path offsets and the animations playing now.
 	import type { Snippet } from 'svelte';
 	import { cssFill, fillColor, slideBackground, type Anim, type Slide, type SlidesContent } from '../../slides/model.ts';
+	import type { Pt } from '../../slides/motion.ts';
 	import { mediaUrl } from '../../slides/render.svelte.ts';
 	import ElementView from './ElementView.svelte';
 
@@ -15,7 +16,8 @@
 		hideCell = null,
 		live = false,
 		hiddenIds = null,
-		entering = null,
+		playing = null,
+		offsets = null,
 		thumb = false,
 		children
 	}: {
@@ -27,7 +29,8 @@
 		hideCell?: string | null;
 		live?: boolean;
 		hiddenIds?: Set<string> | null;
-		entering?: Map<string, Anim> | null;
+		playing?: Map<string, Anim[]> | null;
+		offsets?: Map<string, Pt> | null;
 		thumb?: boolean;
 		children?: Snippet;
 	} = $props();
@@ -50,7 +53,8 @@
 				hideText={hideTextOf === el.id && !hideCell}
 				hideCell={hideTextOf === el.id ? hideCell : null}
 				hidden={!!hiddenIds?.has(el.id)}
-				enter={entering?.get(el.id) ?? null}
+				play={playing?.get(el.id) ?? null}
+				offset={offsets?.get(el.id) ?? null}
 			/>
 		{/each}
 		{#if children}{@render children()}{/if}

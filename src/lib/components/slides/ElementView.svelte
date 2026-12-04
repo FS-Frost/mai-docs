@@ -1,10 +1,13 @@
 <script lang="ts">
 	// One slide element drawn in logical slide coordinates (no interaction). `live` = presenting (media controls on).
-	// The outer box carries the entrance animation, the inner one the rotation/flip.
+	// Layers: outer box = entrance/exit animation, then motion path (static offset + Web Animations), then emphasis,
+	// then rotation/flip.
 	import { geomPath, scalePath } from '../../slides/geometry.ts';
-	import { cssColor, cssFill, resolveColor, resolveFont, type Anim, type El, type ShapeEl, type TableEl, type TextBase, type Theme } from '../../slides/model.ts';
+	import { cssColor, cssFill, isLineGeom, resolveColor, resolveFont, type Anim, type El, type ShapeEl, type TableEl, type TextBase, type Theme } from '../../slides/model.ts';
 	import { iconInner } from '../../slides/icons.ts';
 	import { chartColors, mediaUrl, textHtml } from '../../slides/render.svelte.ts';
+	import { imageAdjustCss } from '../../slides/crop.ts';
+	import { animKind, pathPoints, type Pt } from '../../slides/motion.ts';
 	import { t } from '../../i18n/index.svelte.ts';
 	import ChartView from '../charts/ChartView.svelte';
 	import Icon from '../Icon.svelte';
@@ -19,7 +22,8 @@
 		placeholders = false,
 		live = false,
 		hidden = false,
-		enter = null,
+		play = null,
+		offset = null,
 		thumb = false
 	}: {
 		el: El;
@@ -31,7 +35,9 @@
 		placeholders?: boolean;
 		live?: boolean;
 		hidden?: boolean;
-		enter?: Anim | null;
+		/** Animations of this element in the step being played (delays absolute within the step). */
+		play?: Anim[] | null;
+		offset?: Pt | null;
 		thumb?: boolean;
 	} = $props();
 
@@ -50,20 +56,58 @@
 	});
 	const enterCss = $derived.by(() => {
 		if (hidden) return 'visibility:hidden;';
-		if (!enter || enter.effect === 'appear') return '';
-		const sw = size?.w ?? 1280;
-		const sh = size?.h ?? 720;
-		const d = enter.dir ?? 'd';
-		const fx = d === 'l' ? -(el.x + el.w) : d === 'r' ? sw - el.x : 0;
-		const fy = d === 'u' ? -(el.y + el.h) : d === 'd' ? sh - el.y : 0;
-		const name = enter.effect === 'fly' ? 'mai-fly' : enter.effect === 'zoom' ? 'mai-zoom' : enter.effect === 'wipe' ? `mai-wipe-${d}` : 'mai-fade';
-		return `--fx:${fx}px;--fy:${fy}px;animation:${name} ${enter.dur}ms ease-out ${enter.delay ?? 0}ms both;`;
+		const list: string[] = [];
+		let vars = '';
+		for (const a of play ?? []) {
+			const k = animKind(a);
+			if (k !== 'entr' && k !== 'exit') continue;
+			const x = k === 'exit';
+			if (a.effect === 'appear') {
+				// Disappear: hidden at its start time (an entrance "appear" needs nothing).
+				if (x) list.push(`mai-x-fade 1ms linear ${a.delay ?? 0}ms forwards`);
+				continue;
+			}
+			const sw = size?.w ?? 1280;
+			const sh = size?.h ?? 720;
+			const d = a.dir ?? 'd';
+			const fx = d === 'l' ? -(el.x + el.w) : d === 'r' ? sw - el.x : 0;
+			const fy = d === 'u' ? -(el.y + el.h) : d === 'd' ? sh - el.y : 0;
+			vars = `--fx:${fx}px;--fy:${fy}px;`;
+			const base = a.effect === 'fly' ? 'fly' : a.effect === 'zoom' ? 'zoom' : a.effect === 'wipe' ? `wipe-${d}` : 'fade';
+			list.push(`mai-${x ? 'x-' : ''}${base} ${a.dur}ms ${x ? 'ease-in' : 'ease-out'} ${a.delay ?? 0}ms ${x ? 'forwards' : 'both'}`);
+		}
+		return list.length ? `${vars}animation:${list.join(',')};` : '';
+	});
+	const emphCss = $derived.by(() => {
+		const list = (play ?? []).filter((a) => animKind(a) === 'emph').map((a) => `mai-e-${a.effect} ${a.dur}ms ease-in-out ${a.delay ?? 0}ms`);
+		return list.length ? `animation:${list.join(',')};` : '';
+	});
+	const pathAnims = $derived((play ?? []).filter((a) => animKind(a) === 'path' && a.path));
+	let pathNode = $state<HTMLDivElement>();
+	// Motion paths: Web Animations over points sampled from the path (chained when there are several).
+	$effect(() => {
+		const node = pathNode;
+		if (!node || !pathAnims.length || typeof node.animate !== 'function') return;
+		const o = offset ?? { x: 0, y: 0 };
+		const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+		let at = { ...o };
+		const running = pathAnims.map((a) => {
+			const from = at;
+			const pts = pathPoints(a.path!);
+			const end = pts[pts.length - 1];
+			at = { x: from.x + end.x, y: from.y + end.y };
+			return node.animate(
+				pts.map((p) => ({ transform: `translate(${from.x + p.x}px, ${from.y + p.y}px)` })),
+				{ duration: reduce ? 1 : Math.max(1, a.dur), delay: a.delay ?? 0, fill: 'both', easing: 'ease-in-out' }
+			);
+		});
+		return () => running.forEach((r) => r.cancel());
 	});
 
 	// Shapes: fill as a clipped CSS background (gradients, pictures), outline as SVG on top.
 	const shapePath = (s: ShapeEl) => (s.geom === 'custom' && s.paths?.length ? s.paths.filter((p) => p.fill !== false).map((p) => scalePath(p, s.w, s.h)).join(' ') : geomPath(s.geom, Math.max(1, s.w), Math.max(1, s.h)));
 	const strokePaths = (s: ShapeEl) => (s.geom === 'custom' && s.paths?.length ? s.paths.filter((p) => p.stroke !== false).map((p) => scalePath(p, s.w, s.h)) : [geomPath(s.geom, Math.max(1, s.w), Math.max(1, s.h))]);
-	const isLine = (s: ShapeEl) => s.geom === 'line' || s.geom === 'straightConnector1' || s.geom === 'bentConnector3';
+	const isLine = (s: ShapeEl) => isLineGeom(s.geom);
 	const dash = (l: NonNullable<ShapeEl['line']>) => (l.dash === 'dash' ? `${(l.width || 1) * 4} ${(l.width || 1) * 3}` : l.dash === 'dot' ? `${l.width || 1} ${(l.width || 1) * 2}` : undefined);
 
 	function cellBg(tb: TableEl, r: number, c: number) {
@@ -76,6 +120,8 @@
 </script>
 
 <div class="absolute" style="left:{el.x}px;top:{el.y}px;width:{el.w}px;height:{el.h}px;{enterCss}">
+	<div bind:this={pathNode} class="absolute inset-0" style={offset && (offset.x || offset.y) ? `transform:translate(${offset.x}px,${offset.y}px)` : undefined}>
+	<div class="absolute inset-0" style={emphCss || undefined}>
 	<div class="absolute inset-0" style="{transform ? `transform:${transform};` : ''}{shadow}">
 		{#if el.kind === 'image'}
 			{@const url = mediaUrl(el.blobId)}
@@ -83,10 +129,10 @@
 				{#if el.crop}
 					{@const c = el.crop}
 					<div class="h-full w-full overflow-hidden">
-						<img src={url} alt={el.alt ?? ''} draggable="false" class="pointer-events-none block max-w-none select-none" style="width:{100 / Math.max(0.01, 1 - c.l - c.r)}%;height:{100 / Math.max(0.01, 1 - c.t - c.b)}%;margin-left:{(-c.l / Math.max(0.01, 1 - c.l - c.r)) * 100}%;margin-top:{(-c.t / Math.max(0.01, 1 - c.t - c.b)) * el.h}px" />
+						<img src={url} alt={el.alt ?? ''} draggable="false" class="pointer-events-none block max-w-none select-none" style="width:{100 / Math.max(0.01, 1 - c.l - c.r)}%;height:{100 / Math.max(0.01, 1 - c.t - c.b)}%;margin-left:{(-c.l / Math.max(0.01, 1 - c.l - c.r)) * 100}%;margin-top:{(-c.t / Math.max(0.01, 1 - c.t - c.b)) * el.h}px;{imageAdjustCss(el)}" />
 					</div>
 				{:else}
-					<img src={url} alt={el.alt ?? ''} draggable="false" class="pointer-events-none block h-full w-full select-none" style="object-fit:fill" />
+					<img src={url} alt={el.alt ?? ''} draggable="false" class="pointer-events-none block h-full w-full select-none" style="object-fit:fill;{imageAdjustCss(el)}" />
 				{/if}
 			{:else}<div class="h-full w-full bg-black/5"></div>{/if}
 		{:else if el.kind === 'shape'}
@@ -95,9 +141,15 @@
 				<div class="pointer-events-none absolute inset-0" style="background:{cssFill(theme, el.fill, mediaUrl)};{el.geom === 'rect' || el.geom === 'flowChartProcess' ? '' : `clip-path:path('${shapePath(el)}');`}"></div>
 			{/if}
 			{#if el.line || line}
+				{@const stroke = el.line ? resolveColor(theme, el.line.color) : resolveColor(theme, 'dk1')}
 				<svg class="pointer-events-none absolute top-0 left-0 overflow-visible" width={Math.max(1, el.w)} height={Math.max(1, el.h)} viewBox="0 0 {Math.max(1, el.w)} {Math.max(1, el.h)}" preserveAspectRatio="none" aria-hidden="true">
+					{#if line && (el.line?.start || el.line?.end)}
+						<defs>
+							<marker id="mai-arr-{el.id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill={stroke} /></marker>
+						</defs>
+					{/if}
 					{#each strokePaths(el) as d, i (i)}
-						<path {d} fill="none" stroke={el.line ? resolveColor(theme, el.line.color) : resolveColor(theme, 'dk1')} stroke-width={el.line?.width ?? 2} stroke-dasharray={el.line ? dash(el.line) : undefined} vector-effect="non-scaling-stroke" />
+						<path {d} fill="none" {stroke} stroke-width={el.line?.width ?? 2} stroke-dasharray={el.line ? dash(el.line) : undefined} vector-effect="non-scaling-stroke" marker-start={line && el.line?.start ? `url(#mai-arr-${el.id})` : undefined} marker-end={line && el.line?.end ? `url(#mai-arr-${el.id})` : undefined} />
 					{/each}
 				</svg>
 			{/if}
@@ -161,5 +213,7 @@
 		{:else if el.kind === 'icon'}
 			<svg class="pointer-events-none block h-full w-full" viewBox="0 0 24 24" fill="none" stroke={resolveColor(theme, el.color)} stroke-width={el.stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html iconInner(el.nodes)}</svg>
 		{/if}
+	</div>
+	</div>
 	</div>
 </div>

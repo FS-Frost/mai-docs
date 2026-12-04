@@ -3,7 +3,8 @@
 	// go to · B/W black/white · L laser · Esc exit. Click = next, swipe on touch. Syncs with the presenter window.
 	// "Next" plays the slide's entrance animations step by step before moving on (with the slide transition).
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { animSteps, hiddenAt, stepTimeline, type Anim, type Slide, type SlidesContent, type Transition } from '../../slides/model.ts';
+	import { type Anim, type Slide, type SlidesContent, type Transition } from '../../slides/model.ts';
+	import { animSteps, playingView, stateAt, stepTimeline } from '../../slides/motion.ts';
 	import { advance, nextVisible, openPresenterWindow, presentChannel, type PresentMsg, type Screen } from '../../slides/present.ts';
 	import { withBase } from '../../client/base.ts';
 	import { toast } from '../../client/toast.svelte.ts';
@@ -17,7 +18,8 @@
 	let root = $state<HTMLDivElement>();
 	let index = $state(0);
 	let step = $state(0);
-	let entering = $state.raw<Map<string, Anim> | null>(null);
+	/** Animations of the step being played (null = show the step's end state). */
+	let playing = $state.raw<Map<string, Anim[]> | null>(null);
 	let screen = $state<Screen>('normal');
 	let laser = $state(false);
 	let pointer = $state<{ x: number; y: number } | null>(null);
@@ -39,7 +41,7 @@
 
 	const scale = $derived(Math.min(vw / content.size.w, vh / content.size.h));
 	const slide = $derived(content.slides[index]);
-	const hiddenIds = $derived(slide ? hiddenAt(slide, step) : null);
+	const view = $derived(slide ? (playing ? playingView(slide, step) : stateAt(slide, step)) : null);
 	const W = $derived(content.size.w * scale);
 	const H = $derived(content.size.h * scale);
 
@@ -59,7 +61,7 @@
 		ended = false;
 		index = Math.max(0, Math.min(content.slides.length - 1, i));
 		step = s;
-		entering = null;
+		playing = null;
 		screen = 'normal';
 		post();
 	}
@@ -86,7 +88,7 @@
 		}
 		if (p.index === index) {
 			step = p.step;
-			entering = dir === 1 ? stepTimeline(slide, p.step).entering : null;
+			playing = dir === 1 ? stepTimeline(slide, p.step).playing : null;
 			post();
 			return;
 		}
@@ -242,13 +244,13 @@
 			{#if leaving}
 				{#key leaving.key}
 					<div class="slide-anim absolute inset-0" style={outStyle(leaving.tr, leaving.dirSign)}>
-						<SlideView {content} slide={leaving.slide} {scale} />
+						<SlideView {content} slide={leaving.slide} {scale} hiddenIds={stateAt(leaving.slide, leaving.step).hidden} offsets={stateAt(leaving.slide, leaving.step).offset} />
 					</div>
 				{/key}
 			{/if}
 			{#key `${index}|${leaving?.key ?? 0}`}
 				<div class="slide-anim absolute inset-0" style={leaving ? inStyle(leaving.tr, leaving.dirSign) : ''}>
-					<SlideView {content} {slide} {scale} live {hiddenIds} {entering} />
+					<SlideView {content} {slide} {scale} live hiddenIds={view?.hidden ?? null} offsets={view?.offset ?? null} {playing} />
 				</div>
 			{/key}
 		</div>

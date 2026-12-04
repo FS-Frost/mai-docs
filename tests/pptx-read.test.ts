@@ -133,9 +133,11 @@ describe('pptx import', () => {
 		expect(b.transition).toEqual({ type: 'fade', dur: 500 });
 		expect(b.hidden).toBe(true);
 		expect(animsApprox).toBe(true);
-		expect(a.anims?.map((x) => [x.effect, x.trigger, x.dir ?? null, x.dur])).toEqual([
-			['fly', 'click', 'l', 750],
-			['fade', 'with', null, 500]
+		// The Grow/Shrink emphasis (preset 6) is approximated as a pulse (hence animsApprox).
+		expect(a.anims?.map((x) => [x.kind ?? 'entr', x.effect, x.trigger, x.dir ?? null, x.dur])).toEqual([
+			['entr', 'fly', 'click', 'l', 750],
+			['entr', 'fade', 'with', null, 500],
+			['emph', 'pulse', 'click', null, 2000]
 		]);
 		expect(a.anims?.[1].delay).toBe(250);
 		expect(a.timingXml).toContain('presetClass="emph"');

@@ -2,13 +2,24 @@
 	// Toolbar: slides, insert, then context groups (text while editing, shape/box when selected), arrange, theme.
 	import type { Deck } from '../../slides/deck.svelte.ts';
 	import { GEOMS, geomPath } from '../../slides/geometry.ts';
-	import { LAYOUTS, resolveColor, uid, type ShapeEl, type TextBase, type Line, type Geom, type TableEl, type IconEl, type MediaEl, type Fill } from '../../slides/model.ts';
+	import { isLineGeom, LAYOUTS, resolveColor, uid, type ShapeEl, type TextBase, type Line, type Geom, type TableEl, type IconEl, type MediaEl, type Fill, type ImageEl } from '../../slides/model.ts';
 	import { deleteCol, deleteRow, insertCol, insertRow, merge, newTable, setCells, split, type CellRange } from '../../slides/table.ts';
 	import { t } from '../../i18n/index.svelte.ts';
 	import { dep } from '../../client/dep.ts';
 	import Icon, { type IconName } from '../Icon.svelte';
 	import Menu from '../Menu.svelte';
 	import ThemeColorPicker from './ThemeColorPicker.svelte';
+	import { pickStyle } from '../../slides/tools.ts';
+	import { resetCrop } from '../../slides/crop.ts';
+	import { canGroup, canUngroup } from '../../slides/groups.ts';
+	import { toast } from '../../client/toast.svelte.ts';
+
+	/** Paint format: click = once, double click = keep it on (Esc ends). */
+	function paint(sticky: boolean) {
+		const el = deck.selected[0];
+		if (!el) return;
+		deck.painter = deck.painter && !sticky ? null : { style: pickStyle($state.snapshot(el) as typeof el), sticky };
+	}
 
 	let {
 		deck,
@@ -53,6 +64,32 @@
 			textStyle: { font: 'minor', size: 20, color: 'lt1', align: 'center' }
 		};
 		deck.add(el);
+	}
+
+	const LINE_KINDS = [
+		['line', 'line', false],
+		['arrow', 'line', true],
+		['elbow', 'bentConnector3', true],
+		['curved', 'curvedConnector3', true]
+	] as const;
+
+	function addLine(geom: string, arrow: boolean) {
+		const el: ShapeEl = {
+			id: uid(),
+			kind: 'shape',
+			geom,
+			...center(300, geom === 'line' ? 0 : 160),
+			w: 300,
+			h: geom === 'line' ? 0 : 160,
+			rot: 0,
+			fill: { type: 'none' },
+			line: { color: 'dk1', width: 3, ...(arrow ? { end: 'arrow' as const } : {}) },
+			inset: 8,
+			anchor: 'middle',
+			textStyle: { font: 'minor', size: 20, color: 'dk1' }
+		};
+		deck.add(el);
+		toast.info(t().slides.connectorHint);
 	}
 
 	function addTextBox() {
@@ -106,6 +143,7 @@
 	const table = $derived(deck.selection.length === 1 && deck.selected[0]?.kind === 'table' ? (deck.selected[0] as TableEl) : null);
 	const iconEl = $derived(deck.selected.find((e): e is IconEl => e.kind === 'icon'));
 	const media = $derived(deck.selection.length === 1 && deck.selected[0]?.kind === 'media' ? (deck.selected[0] as MediaEl) : null);
+	const image = $derived(deck.selection.length === 1 && deck.selected[0]?.kind === 'image' ? (deck.selected[0] as ImageEl) : null);
 	const cells = $derived<CellRange>(deck.cellSel ?? { r1: 0, c1: 0, r2: (table?.rows.length ?? 1) - 1, c2: (table?.cols.length ?? 1) - 1 });
 	let hover = $state({ r: 0, c: 0 });
 
@@ -131,6 +169,7 @@
 <div class="no-print flex items-center gap-0.5 overflow-x-auto border-b border-line bg-surface px-2 py-1 [scrollbar-width:thin] md:flex-wrap md:overflow-visible" role="toolbar" aria-label={t().doc.format}>
 	<button class="tb" title={t().doc.undo} aria-label={t().doc.undo} disabled={!deck.canUndo} onclick={() => deck.undo()}><Icon name="undo" /></button>
 	<button class="tb" title={t().doc.redo} aria-label={t().doc.redo} disabled={!deck.canRedo} onclick={() => deck.redo()}><Icon name="redo" /></button>
+	<button class="tb {deck.painter ? 'bg-accent-soft text-accent' : ''}" title={t().slides.paintFormat} aria-label={t().slides.paintFormat} aria-pressed={!!deck.painter} disabled={!sel && !deck.painter} onmousedown={(e) => e.preventDefault()} onclick={() => paint(false)} ondblclick={() => ((deck.painter = null), paint(true))}><Icon name="paint" /></button>
 	<span class="tb-sep"></span>
 	<Menu title={t().slides.newSlide} triggerClass="tb gap-0">
 		{#snippet icon()}<Icon name="plus" />{/snippet}
@@ -150,9 +189,17 @@
 		{#snippet icon()}<Icon name="shapes" />{/snippet}
 		{#snippet children(close)}
 			<div class="grid grid-cols-5 gap-1 p-2">
-				{#each GEOMS as g (g)}
+				{#each GEOMS.filter((g) => g !== 'line') as g (g)}
 					<button class="grid size-9 place-items-center rounded hover:bg-surface-2" title={t().slides.shapes[g]} aria-label={t().slides.shapes[g]} onclick={() => (close(), addShape(g))}>
-						<svg width="24" height="18" viewBox="-1 -1 26 20" aria-hidden="true"><path d={geomPath(g, 24, 18)} fill={g === 'line' ? 'none' : 'currentColor'} fill-opacity="0.25" stroke="currentColor" stroke-width="1.4" /></svg>
+						<svg width="24" height="18" viewBox="-1 -1 26 20" aria-hidden="true"><path d={geomPath(g, 24, 18)} fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.4" /></svg>
+					</button>
+				{/each}
+			</div>
+			<p class="px-3 pb-1 text-xs text-faint">{t().slides.lines}</p>
+			<div class="grid grid-cols-5 gap-1 px-2 pb-2">
+				{#each LINE_KINDS as [k, g, arrow] (k)}
+					<button class="grid size-9 place-items-center rounded hover:bg-surface-2" title={t().slides.lineKinds[k]} aria-label={t().slides.lineKinds[k]} onclick={() => (close(), addLine(g, arrow))}>
+						<svg width="24" height="18" viewBox="-3 -3 30 24" aria-hidden="true"><path d={geomPath(g, 24, 18)} fill="none" stroke="currentColor" stroke-width="1.6" />{#if arrow}<path d="M24,18 l-6,-1 l4,-4 z" fill="currentColor" />{/if}</svg>
 					</button>
 				{/each}
 			</div>
@@ -226,7 +273,7 @@
 		<Menu title={t().slides.line} triggerClass="tb gap-0">
 			{#snippet icon()}<span class="flex flex-col items-center"><Icon name="border" size={16} /><span class="-mt-0.5 h-1 w-4 rounded-sm" style="background:{shape?.line ? resolveColor(theme, shape.line.color) : 'transparent'}"></span></span>{/snippet}
 			{#snippet children(close)}
-				<ThemeColorPicker {theme} {close} onpick={(c) => deck.patch(shapes.map((s) => s.id), { line: c ? { color: c, width: shape?.line?.width || 2 } : null } as Partial<ShapeEl>)} />
+				<ThemeColorPicker {theme} {close} onpick={(c) => deck.updateElements(shapes.map((s) => s.id), (e) => (e.kind === 'shape' ? { ...e, line: c ? { ...(e.line ?? {}), color: c, width: e.line?.width || shape?.line?.width || 2 } : null } : e))} />
 			{/snippet}
 		</Menu>
 		<Menu title={t().slides.lineWidth} triggerClass="tb gap-0 text-xs">
@@ -238,7 +285,7 @@
 						onclick={() => {
 							close();
 							const ids = shapes.map((s) => s.id);
-							deck.updateElements(ids, (e) => (e.kind === 'shape' ? { ...e, line: w ? ({ color: e.line?.color ?? 'dk1', width: w, dash: e.line?.dash } as Line) : null } : e));
+							deck.updateElements(ids, (e) => (e.kind === 'shape' ? { ...e, line: w ? ({ ...(e.line ?? {}), color: e.line?.color ?? 'dk1', width: w } as Line) : null } : e));
 						}}>{w ? `${w} px` : t().slides.noLine}</button
 					>
 				{/each}
@@ -246,6 +293,13 @@
 				{#each ['solid', 'dash', 'dot'] as d (d)}
 					<button class="menu-item" onclick={() => (close(), deck.updateElements(shapes.map((s) => s.id), (e) => (e.kind === 'shape' && e.line ? { ...e, line: { ...e.line, dash: d as 'solid' } } : e)))}>{d === 'solid' ? '———' : d === 'dash' ? '– – –' : '·······'}</button>
 				{/each}
+				{#if shapes.some((s) => isLineGeom(s.geom))}
+					<div class="my-1 border-t border-line"></div>
+					{#each (['start', 'end'] as const) as k (k)}
+						{@const on = shapes.some((s) => isLineGeom(s.geom) && s.line?.[k])}
+						<button class="menu-item" aria-pressed={on} onclick={() => (close(), deck.updateElements(shapes.filter((s) => isLineGeom(s.geom)).map((s) => s.id), (e) => (e.kind === 'shape' && e.line ? { ...e, line: { ...e.line, [k]: on ? undefined : 'arrow' } } : e)))}><span class="w-4">{#if on}<Icon name="check" size={14} />{/if}</span>{k === 'start' ? t().slides.arrowStart : t().slides.arrowEnd}</button>
+					{/each}
+				{/if}
 			{/snippet}
 		</Menu>
 	{/if}
@@ -297,6 +351,27 @@
 		</select>
 	{/if}
 
+	{#if image}
+		<span class="tb-sep"></span>
+		<button class="tb {deck.cropping === image.id ? 'bg-accent-soft text-accent' : ''}" title={deck.cropping === image.id ? t().slides.cropDone : t().slides.crop} aria-label={t().slides.crop} aria-pressed={deck.cropping === image.id} onclick={() => (deck.cropping = deck.cropping === image.id ? null : image.id)}><Icon name="crop" /></button>
+		{#if image.crop}<button class="tb px-2 text-xs" onclick={() => ((deck.cropping = null), deck.patch([image.id], resetCrop(image) as Partial<ImageEl>))}>{t().slides.resetCrop}</button>{/if}
+		<Menu title={t().slides.adjust} triggerClass="tb gap-0">
+			{#snippet icon()}<Icon name="adjust" />{/snippet}
+			{#snippet children()}
+				<div class="w-60 space-y-2 px-3 py-2 text-sm">
+					{#each [['transparency', 0, 100], ['brightness', -100, 100], ['contrast', -100, 100]] as const as [k, min, max] (k)}
+						{@const v = Math.round(((image[k] as number | undefined) ?? 0) * 100)}
+						<label class="block">
+							<span class="flex justify-between text-xs text-muted"><span>{t().slides[k]}</span><span class="tabular-nums">{v}%</span></span>
+							<input type="range" class="w-full" {min} {max} step="1" value={v} oninput={(e) => deck.patch([image.id], { [k]: Number((e.currentTarget as HTMLInputElement).value) / 100 || undefined } as Partial<ImageEl>, `adjust:${image.id}:${k}`)} />
+						</label>
+					{/each}
+					<button class="btn w-full justify-center !py-1 text-xs" onclick={() => deck.patch([image.id], { transparency: undefined, brightness: undefined, contrast: undefined } as Partial<ImageEl>)}>{t().slides.resetAdjust}</button>
+				</div>
+			{/snippet}
+		</Menu>
+	{/if}
+
 	{#if media}
 		<span class="tb-sep"></span>
 		<label class="flex items-center gap-1 px-1 text-sm"><input type="checkbox" checked={!!media.autoplay} onchange={(e) => deck.patch([media.id], { autoplay: (e.currentTarget as HTMLInputElement).checked } as Partial<MediaEl>)} />{t().slides.autoplay}</label>
@@ -312,6 +387,9 @@
 				<button class="menu-item" onclick={() => (close(), deck.arrange('forward'))}>{t().slides.forward}</button>
 				<button class="menu-item" onclick={() => (close(), deck.arrange('backward'))}>{t().slides.backward}</button>
 				<button class="menu-item" onclick={() => (close(), deck.arrange('back'))}>{t().slides.back}</button>
+				<div class="my-1 border-t border-line"></div>
+				<button class="menu-item" disabled={!canGroup(deck.slide.elements, deck.selection)} onclick={() => (close(), deck.group())}>{t().slides.group}<span class="ml-auto text-xs text-faint">Ctrl+G</span></button>
+				<button class="menu-item" disabled={!canUngroup(deck.slide.elements, deck.selection)} onclick={() => (close(), deck.ungroup())}>{t().slides.ungroup}<span class="ml-auto text-xs text-faint">Ctrl+Shift+G</span></button>
 				<div class="my-1 border-t border-line"></div>
 				{#each [['left', t().slides.alignLeft], ['center', t().slides.alignCenter], ['right', t().slides.alignRight], ['top', t().slides.alignTop], ['middle', t().slides.alignMiddle], ['bottom', t().slides.alignBottom]] as [k, label] (k)}
 					<button class="menu-item" onclick={() => (close(), deck.align(k as 'left'))}>{label}</button>

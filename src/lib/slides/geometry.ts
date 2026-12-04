@@ -60,8 +60,11 @@ export function geomPath(g: Geom | (string & {}), w: number, h: number): string 
 		case 'line':
 			return `M0,0L${w},${h}`;
 		case 'straightConnector1':
-		case 'bentConnector3':
 			return `M0,0L${w},${h}`;
+		case 'bentConnector3':
+			return `M0,0L${w / 2},0L${w / 2},${h}L${w},${h}`;
+		case 'curvedConnector3':
+			return `M0,0C${w / 2},0 ${w / 2},${h} ${w},${h}`;
 		case 'octagon': {
 			const d = Math.min(w, h) * 0.29;
 			return pts([[d, 0], [w - d, 0], [w, d], [w, h - d], [w - d, h], [d, h], [0, h - d], [0, d]]);

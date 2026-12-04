@@ -4,6 +4,8 @@
 // geometry, fills, lines, shadows, text), pictures (crop, SVG), video/audio, groups (flattened), tables,
 // charts, SmartArt (its drawing part), equations/OLE (fallback picture), notes, transitions and animations
 // (raw <p:timing> kept for re-export + an approximate list of entrance effects).
+import { fromPptxPath } from '../motion.ts';
+import { lineEnds, sites } from '../connectors.ts';
 import type { JSONContent } from '@tiptap/core';
 import { strFromU8, unzipSync } from 'fflate';
 import { XMLParser } from 'fast-xml-parser';
@@ -15,6 +17,7 @@ import {
 	uid,
 	type Anim,
 	type AnimEffect,
+	type AnimKind,
 	type Color,
 	type CustomPath,
 	type El,
@@ -299,7 +302,16 @@ function lineOf(ctx: Ctx, ln: N | undefined, ph?: { color: Color; alpha?: number
 	const w = ln.attrs.w !== undefined ? Math.max(0.5, px(ln.attrs.w)) : undefined;
 	if (!c && w === undefined) return undefined;
 	const dash = kid(ln, 'prstDash')?.attrs.val;
-	return { color: c?.color ?? ph?.color ?? 'dk1', width: Math.round((w ?? 1) * 4) / 4, dash: !dash || dash === 'solid' ? undefined : /dot/i.test(dash) && !/dash/i.test(dash) ? 'dot' : 'dash' };
+	const arrow = (tag: string) => {
+		const t = kid(ln, tag)?.attrs.type;
+		return t && t !== 'none' ? ('arrow' as const) : undefined;
+	};
+	const out: NonNullable<Line> = { color: c?.color ?? ph?.color ?? 'dk1', width: Math.round((w ?? 1) * 4) / 4, dash: !dash || dash === 'solid' ? undefined : /dot/i.test(dash) && !/dash/i.test(dash) ? 'dot' : 'dash' };
+	const start = arrow('headEnd');
+	const end = arrow('tailEnd');
+	if (start) out.start = start;
+	if (end) out.end = end;
+	return out;
 }
 
 function shadowOf(ctx: Ctx, eff: N | undefined): Shadow | undefined {
@@ -616,6 +628,8 @@ type ElCtx = Ctx & { chain?: Chain; bodyCount: { n: number }; locked?: boolean; 
 
 const MASTER_TEXT: Record<string, 'titleStyle' | 'bodyStyle' | 'otherStyle'> = { title: 'titleStyle', ctrTitle: 'titleStyle', body: 'bodyStyle', subTitle: 'bodyStyle', obj: 'bodyStyle' };
 
+type Cxn = ShapeEl & { _cxn?: { a?: [number, number]; b?: [number, number] } };
+
 async function readShape(ctx: ElCtx, sp: N, map: GroupMap): Promise<El | null> {
 	const key = ctx.chain ? phOf(sp) : null;
 	const ch = key && ctx.chain ? chainFor(ctx.chain, key) : { lay: undefined, mas: undefined };
@@ -693,6 +707,11 @@ async function readShape(ctx: ElCtx, sp: N, map: GroupMap): Promise<El | null> {
 		locked: ctx.locked || undefined
 	};
 	if (!el.paths) delete el.paths;
+	// Connector ends (shape ids) resolved to element ids once the whole slide is read.
+	const cx = kid(nv, 'cNvCxnSpPr');
+	const st = kid(cx, 'stCxn');
+	const en = kid(cx, 'endCxn');
+	if (isLine && (st || en)) (el as Cxn)._cxn = { a: st ? [num(st.attrs.id), num(st.attrs.idx)] : undefined, b: en ? [num(en.attrs.id), num(en.attrs.idx)] : undefined };
 	// Empty, unfilled, unlined shapes (layout placeholders used as text frames) are dropped when locked.
 	if (ctx.locked && !text && el.fill.type === 'none' && !el.line) return null;
 	return el;
@@ -733,7 +752,11 @@ async function readPic(ctx: ElCtx, pic: N, map: GroupMap): Promise<El | null> {
 	const svgBlobId = svgEmbed ? ((await blobOf(ctx, ctx.part, svgEmbed)) ?? undefined) : undefined;
 	const src = at(pic, 'blipFill', 'srcRect');
 	const crop = src && ['l', 't', 'r', 'b'].some((k) => src.attrs[k]) ? { l: num(src.attrs.l) / 100000, t: num(src.attrs.t) / 100000, r: num(src.attrs.r) / 100000, b: num(src.attrs.b) / 100000 } : undefined;
-	return { ...base, kind: 'image', blobId, svgBlobId, alt: cnv?.attrs.descr || undefined, crop };
+	const amt = kid(blip, 'alphaModFix')?.attrs.amt;
+	const lum = kid(blip, 'lum')?.attrs;
+	const adj = (v: string | undefined) => (v && num(v) ? Math.max(-1, Math.min(1, num(v) / 100000)) : undefined);
+	const transparency = amt !== undefined && num(amt) < 100000 ? Math.max(0, Math.min(1, 1 - num(amt) / 100000)) : undefined;
+	return { ...base, kind: 'image', blobId, svgBlobId, alt: cnv?.attrs.descr || undefined, crop, transparency, brightness: adj(lum?.bright), contrast: adj(lum?.contrast) };
 }
 
 async function readTable(ctx: ElCtx, tbl: N, box: Xf): Promise<TableEl> {
@@ -882,7 +905,11 @@ async function readTree(ctx: ElCtx, tree: N, map: GroupMap, noIds = false): Prom
 			if (n.tag === 'sp' || n.tag === 'cxnSp') els = [await readShape(ctx, n, map)];
 			else if (n.tag === 'pic') els = [await readPic(ctx, n, map)];
 			else if (n.tag === 'graphicFrame') els = await readFrame(ctx, n, map);
-			else if (n.tag === 'grpSp') els = await readTree(ctx, n, groupMap(n, map), noIds);
+			else if (n.tag === 'grpSp') {
+				// Nested groups flatten into the outermost one (groups are one level here).
+				const gid = uid();
+				els = (await readTree(ctx, n, groupMap(n, map), noIds)).map((e) => (e && !ctx.locked ? ({ ...e, group: gid } as El) : e));
+			}
 			else if (n.tag === 'contentPart') ctx.lossy.v = true;
 			for (const e of els) if (e) out.push(noIds ? { ...e, srcId: undefined } : e);
 		}
@@ -928,10 +955,10 @@ function readTransition(xml: string): Transition | undefined {
 
 // approx = the raw timing has something our model can't represent exactly (non-entrance effects,
 // presets mapped to a neighbour, missing targets).
-function readTiming(xml: string, bySrc: Map<number, string>): { raw?: string; anims: Anim[]; approx: boolean } {
+function readTiming(xml: string, bySrc: Map<number, string>, size = { w: 1280, h: 720 }): { raw?: string; anims: Anim[]; approx: boolean } {
 	const m = /<p:timing>[\s\S]*<\/p:timing>/.exec(xml);
 	if (!m) return { anims: [], approx: false };
-	let approx = /presetClass="(exit|emph|path)"/.test(m[0]);
+	let approx = false;
 	const raw = m[0];
 	const t = parse(raw);
 	const main = findDeep(t, (n) => n.tag === 'cTn' && n.attrs.nodeType === 'mainSeq');
@@ -942,7 +969,12 @@ function readTiming(xml: string, bySrc: Map<number, string>): { raw?: string; an
 		for (const ip of inner) {
 			for (const ep of kidsOf(kid(kid(ip, 'cTn'), 'childTnLst'), 'par')) {
 				const ctn = kid(ep, 'cTn');
-				if (!ctn || ctn.attrs.presetClass !== 'entr') continue;
+				const cls = ctn?.attrs.presetClass;
+				if (!ctn || !cls || !['entr', 'exit', 'emph', 'path'].includes(cls)) {
+					if (cls) approx = true;
+					continue;
+				}
+				const kind = cls as AnimKind;
 				const spid = Number(findDeep(ep, (n) => n.tag === 'spTgt')?.attrs.spid);
 				const el = bySrc.get(spid);
 				if (!el) {
@@ -950,19 +982,43 @@ function readTiming(xml: string, bySrc: Map<number, string>): { raw?: string; an
 					continue;
 				}
 				const preset = Number(ctn.attrs.presetID);
-				if (![1, 2, 10, 22, 53].includes(preset)) approx = true;
 				const sub = Number(ctn.attrs.presetSubtype);
 				const DIR: Record<number, 'l' | 'r' | 'u' | 'd'> = { 4: 'd', 1: 'u', 8: 'l', 2: 'r' };
-				const effect: AnimEffect = preset === 1 ? 'appear' : preset === 2 || preset === 3 || preset === 12 || preset === 7 ? 'fly' : preset === 22 ? 'wipe' : preset === 53 || preset === 23 || preset === 55 ? 'zoom' : 'fade';
-				const durs = [...collect(ep, (n) => n.tag === 'cTn' && !!n.attrs.dur && n.attrs.dur !== 'indefinite')].map((n) => Number(n.attrs.dur)).filter((d) => d > 1);
-				const dur = effect === 'appear' ? 0 : Math.max(100, ...durs, 0) || 500;
+				let effect: AnimEffect;
+				let path: string | undefined;
+				if (kind === 'entr' || kind === 'exit') {
+					if (![1, 2, 10, 22, 53].includes(preset)) approx = true;
+					effect = preset === 1 ? 'appear' : preset === 2 || preset === 3 || preset === 12 || preset === 7 ? 'fly' : preset === 22 ? 'wipe' : preset === 53 || preset === 23 || preset === 55 ? 'zoom' : 'fade';
+				} else if (kind === 'emph') {
+					// Recognised by preset, else by behaviour (rotation = spin, scale = pulse).
+					const rot = findDeep(ep, (n) => n.tag === 'animRot');
+					effect = preset === 8 ? 'spin' : preset === 32 ? 'teeter' : preset === 35 ? 'blink' : preset === 26 ? 'pulse' : rot ? (Math.abs(Number(rot.attrs.by)) >= 21600000 ? 'spin' : 'teeter') : 'pulse';
+					if (![8, 26, 32, 35].includes(preset)) approx = true;
+				} else {
+					const motion = findDeep(ep, (n) => n.tag === 'animMotion');
+					if (!motion?.attrs.path) {
+						approx = true;
+						continue;
+					}
+					effect = 'custom';
+					path = fromPptxPath(motion.attrs.path, size.w, size.h);
+				}
+				const durs = [...collect(ep, (n) => n.tag === 'cTn' && !!n.attrs.dur && n.attrs.dur !== 'indefinite')].map((n) => {
+					// autoRev doubles a behaviour; repeatCount (1000ths) repeats it.
+					const base = Number(n.attrs.dur) * (n.attrs.autoRev === '1' ? 2 : 1);
+					return n.attrs.repeatCount && n.attrs.repeatCount !== 'indefinite' ? (base * Number(n.attrs.repeatCount)) / 1000 : base;
+				}).filter((d) => d > 1);
+				const isInstant = effect === 'appear' && kind !== 'emph' && kind !== 'path';
+				const dur = isInstant ? 0 : Math.round(Math.max(100, ...durs, 0)) || 500;
 				const nodeType = ctn.attrs.nodeType;
 				const trigger: Anim['trigger'] = nodeType === 'withEffect' ? 'with' : nodeType === 'afterEffect' ? 'after' : 'click';
 				const delay = Number(kid(kid(ctn, 'stCondLst'), 'cond')?.attrs.delay) || 0;
-				anims.push({ id: uid(), el, effect, dir: effect === 'fly' || effect === 'wipe' ? (DIR[sub] ?? 'd') : undefined, dur, delay: delay || undefined, trigger });
-				const a = anims[anims.length - 1];
-				if (a.dir === undefined) delete a.dir;
-				if (a.delay === undefined) delete a.delay;
+				const a: Anim = { id: uid(), el, effect, dur, trigger };
+				if (kind !== 'entr') a.kind = kind;
+				if ((kind === 'entr' || kind === 'exit') && (effect === 'fly' || effect === 'wipe')) a.dir = DIR[sub] ?? 'd';
+				if (delay) a.delay = delay;
+				if (path) a.path = path;
+				anims.push(a);
 			}
 		}
 	}
@@ -1030,6 +1086,38 @@ function mapFonts(doc: JSONContent | undefined, swap: Map<string, string>) {
 
 const LAYOUT_KIND: Record<string, LayoutKind> = { title: 'title', obj: 'titleBody', tx: 'titleBody', secHead: 'section', twoObj: 'twoCol', twoTxTwoObj: 'twoCol', twoColTx: 'twoCol', titleOnly: 'titleOnly', blank: 'blank', objTx: 'twoCol', picTx: 'twoCol' };
 
+const unxml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+/**
+ * PowerPoint sections (p14:sectionLst in presentation.xml): the first slide of each section gets its name.
+ * Read from the raw XML: without namespace prefixes sldId's numeric id and r:id collide.
+ */
+function readSections(pkg: Pkg, presPath: string, slides: Slide[]) {
+	const raw = pkg.str(presPath);
+	if (!raw.includes('sectionLst')) return;
+	const list = /<(?:\w+:)?sldIdLst>([\s\S]*?)<\/(?:\w+:)?sldIdLst>/.exec(raw)?.[1] ?? '';
+	const slideOf = new Map<string, number>();
+	let n = 0;
+	for (const m of list.matchAll(/<(?:\w+:)?sldId\b([^>]*)>/g)) {
+		const num = /(?:^|\s)id="(\d+)"/.exec(m[1])?.[1];
+		const rid = /\br:id="([^"]+)"/.exec(m[1])?.[1];
+		const target = pkg.rel(presPath, rid)?.target;
+		if (!target || !pkg.has(target)) continue;
+		if (num) slideOf.set(num, n);
+		n++;
+	}
+	for (const s of raw.matchAll(/<(?:\w+:)?section\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?section>/g)) {
+		const name = unxml(/\bname="([^"]*)"/.exec(s[1])?.[1] ?? '');
+		for (const id of s[2].matchAll(/<(?:\w+:)?sldId\s+id="(\d+)"/g)) {
+			const i = slideOf.get(id[1]);
+			if (i !== undefined && slides[i]) {
+				slides[i].section = name;
+				break;
+			}
+		}
+	}
+}
+
 export async function readPptx(bytes: Uint8Array, opts: ReadOptions): Promise<ReadResult> {
 	const pkg = new Pkg(bytes);
 	const rootRel = kidsOf(pkg.xml('_rels/.rels'), 'Relationship').find((r) => r.attrs.Type?.endsWith('/officeDocument'));
@@ -1096,7 +1184,23 @@ export async function readPptx(bytes: Uint8Array, opts: ReadOptions): Promise<Re
 		const xml = pkg.str(path);
 		const bySrc = new Map<number, string>();
 		for (const e of elements) if (e.srcId) bySrc.set(e.srcId, e.id);
-		const { raw, anims, approx } = readTiming(xml, bySrc);
+		for (const e of elements as Cxn[]) {
+			if (!e._cxn) continue;
+			const conn: NonNullable<ShapeEl['conn']> = {};
+			for (const k of ['a', 'b'] as const) {
+				const r = e._cxn[k];
+				const target = r && elements.find((x) => x.srcId === r[0] && !x.locked);
+				if (!r || !target) continue;
+				// PowerPoint site indexes depend on the geometry (8 on an ellipse…): keep the nearest of our 4 sites.
+				const end = lineEnds(e)[k];
+				const ss = sites(target);
+				const site = r[1] <= 3 && (target.kind !== 'shape' || target.geom === 'rect' || target.geom === 'roundRect') ? r[1] : ss.reduce((best, p, i) => (Math.hypot(p.x - end.x, p.y - end.y) < Math.hypot(ss[best].x - end.x, ss[best].y - end.y) ? i : best), 0);
+				conn[k] = { el: target.id, site };
+			}
+			delete e._cxn;
+			if (conn.a || conn.b) e.conn = conn;
+		}
+		const { raw, anims, approx } = readTiming(xml, bySrc, size);
 		if (approx) animsApprox = true;
 		const lay = layout?.attrs.type;
 		const hasBody = elements.some((e) => e.kind === 'shape' && (e.ph === 'body' || e.ph === 'body2'));
@@ -1116,6 +1220,7 @@ export async function readPptx(bytes: Uint8Array, opts: ReadOptions): Promise<Re
 		slides.push(slide);
 	}
 	if (!slides.length) throw new Error('No slides');
+	readSections(pkg, presPath, slides);
 
 	// Fonts missing on this device → closest available family (theme fonts and run marks).
 	const fontsReplaced: string[] = [];

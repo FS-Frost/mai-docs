@@ -7,6 +7,8 @@
 	import type { Sheet as SheetModel } from '#lib/sheets/model.ts';
 	import { page as kitPage } from '$app/state';
 	import EditorHeader from '#lib/components/EditorHeader.svelte';
+	import VersionsDialog from '#lib/components/VersionsDialog.svelte';
+	import { autoVersion } from '#lib/storage/versions.ts';
 	import Grid from '#lib/components/sheets/Grid.svelte';
 	import FormulaBar from '#lib/components/sheets/FormulaBar.svelte';
 	import SheetToolbar from '#lib/components/sheets/SheetToolbar.svelte';
@@ -61,9 +63,21 @@
 
 	const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
+	let versionsOpen = $state(false);
+
+	/** Restores a version: stop autosave (so the current state is not written back), store the version, reload. */
+	async function restoreVersion(content: unknown) {
+		await autosave.flush();
+		autosave.destroy();
+		await saveContent(id, content);
+		location.reload();
+	}
+
 	const autosave = createAutosave(async () => {
 		if (!view || readonly) return;
-		meta = await saveContent(id, view.book.content());
+		const c = view.book.content();
+		meta = await saveContent(id, c);
+		void autoVersion(id, c);
 	});
 
 	onMount(async () => {
@@ -75,6 +89,8 @@
 		}
 		meta = m;
 		lock = await acquireFileLock(id);
+		// Version history: snapshot of the file as it was opened (when it changed since the last version).
+		if (!lock.readonly) void autoVersion(id, content);
 		readonly = lock.readonly;
 		handleName = (await getHandle(id))?.name ?? null;
 		const book = new Book(content);
@@ -267,6 +283,7 @@
 				<Menu label={t().file.menuFile} align="right" disabled={!view}>
 					{#snippet children(close)}
 						<button class="menu-item" onclick={() => (close(), save())}><Icon name="save" size={16} />{t().file.saveToDisk}{#if handleName}<span class="ml-auto pl-3 text-xs text-faint">{handleName}</span>{/if}</button>
+						<button class="menu-item" onclick={() => (close(), (versionsOpen = true))}><Icon name="restore" size={16} />{t().versions.title}…</button>
 						<div class="my-1 border-t border-line"></div>
 						<p class="px-3 pt-1 pb-0.5 text-xs text-faint">{t().doc.exportAs}</p>
 						<button class="menu-item" onclick={() => (close(), exportAs('xlsx'))}><Icon name="download" size={16} />{t().sheet.fmtXlsx}</button>
@@ -400,4 +417,8 @@
 
 {#if filterMenu && view}
 	<FilterMenu {view} col={filterMenu.col} x={filterMenu.x} y={filterMenu.y} onclose={() => ((filterMenu = null), view && view.focusTick++)} />
+{/if}
+
+{#if versionsOpen}
+	<VersionsDialog fileId={id} kind="sheet" {readonly} current={() => view?.book.content()} onrestore={restoreVersion} onclose={() => (versionsOpen = false)} />
 {/if}

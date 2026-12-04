@@ -57,9 +57,9 @@ describe('slide motion', () => {
 		expect([...hiddenAt(s, 0)].sort()).toEqual(['w', 'x', 'y', 'z']);
 		expect([...hiddenAt(s, 1)]).toEqual(['w']);
 		const tl = stepTimeline(s, 1);
-		expect(tl.entering.get('x')?.delay).toBe(0);
-		expect(tl.entering.get('y')?.delay).toBe(0);
-		expect(tl.entering.get('z')?.delay).toBe(600);
+		expect(tl.playing.get('x')?.[0].delay).toBe(0);
+		expect(tl.playing.get('y')?.[0].delay).toBe(0);
+		expect(tl.playing.get('z')?.[0].delay).toBe(600);
 		expect(tl.length).toBe(600);
 	});
 	test('advance plays animation steps before moving, skips hidden slides', () => {

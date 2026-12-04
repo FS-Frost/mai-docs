@@ -5,7 +5,9 @@ import type { Locale } from '../i18n/detect.ts';
 export type PageSize = 'A4' | 'Letter' | 'Legal';
 export type Orientation = 'portrait' | 'landscape';
 export type Margins = { top: number; right: number; bottom: number; left: number }; // mm
-export type PageSetup = { size: PageSize; orientation: Orientation; margins: Margins };
+/** Header or footer text; `{page}` / `{pages}` = page number / page count (fields in .docx, counters in print). */
+export type HeaderFooter = { text: string; align: 'left' | 'center' | 'right' };
+export type PageSetup = { size: PageSize; orientation: Orientation; margins: Margins; header?: HeaderFooter; footer?: HeaderFooter; differentFirst?: boolean };
 
 export type DocContent = { v: 1; page: PageSetup; doc: JSONContent };
 
