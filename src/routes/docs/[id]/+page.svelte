@@ -3,6 +3,8 @@
 	import { page as kitPage } from '$app/state';
 	import type { Editor } from '@tiptap/core';
 	import EditorHeader from '#lib/components/EditorHeader.svelte';
+	import AiPanel from '#lib/components/ai/AiPanel.svelte';
+	import { docAdapter } from '#lib/ai/doc-adapter.ts';
 	import VersionsDialog from '#lib/components/VersionsDialog.svelte';
 	import { autoVersion } from '#lib/storage/versions.ts';
 	import DocToolbar from '#lib/components/docs/DocToolbar.svelte';
@@ -53,6 +55,21 @@
 
 	let versionsOpen = $state(false);
 	let hfOpen = $state(false);
+	let aiOpen = $state(false);
+	const docAi = docAdapter({
+		editor: () => editor,
+		page: () => pageSetup,
+		setPage: (p) => applySetup(p),
+		actions: {
+			export_docx: () => void exportAs('docx'),
+			export_markdown: () => void exportAs('md'),
+			print: () => pageSetup && printDoc(pageSetup),
+			version_history: () => (versionsOpen = true),
+			page_setup: () => (setupOpen = true),
+			find_replace: () => ((findOpen = true), (replaceOpen = true)),
+			toggle_outline: () => toggleOutline()
+		}
+	});
 	let footnotes = $state<ReturnType<typeof Footnotes>>();
 
 	/** Outline side panel (remembered). */
@@ -311,6 +328,7 @@
 				</Menu>
 			{/snippet}
 			{#snippet actions()}
+				{#if !readonly}<button class="tb" title={t().ai.open} aria-label={t().ai.open} aria-pressed={aiOpen} onclick={() => (aiOpen = !aiOpen)}><Icon name="sparkles" /></button>{/if}
 				<button class="tb" title={t().doc.outline} aria-label={t().doc.outline} aria-pressed={outlineOpen} onclick={toggleOutline}><Icon name="outline" /></button>
 				<button class="tb" title="{t().doc.find} (Ctrl+F)" aria-label={t().doc.find} onclick={() => (findOpen = !findOpen)} aria-pressed={findOpen}><Icon name="search" /></button>
 				<button class="tb" title={reading ? t().doc.editingMode : t().doc.readingMode} aria-label={t().doc.readingMode} aria-pressed={reading} onclick={toggleReading}><Icon name="book" /></button>
@@ -364,6 +382,7 @@
 		{#if chartEdit && editor}
 			<DocChartPanel attrs={chartEdit.attrs} onchange={updateChart} onclose={() => ((chartEdit = null), editor?.commands.focus())} ondelete={deleteChart} />
 		{/if}
+		{#if aiOpen && editor && meta && !readonly}<AiPanel fileId={id} title={meta.title} adapter={docAi} tick={ver} onclose={() => ((aiOpen = false), editor?.commands.focus())} />{/if}
 		</div>
 
 		<footer class="no-print flex items-center gap-3 border-t border-line bg-surface px-3 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] text-xs text-faint">

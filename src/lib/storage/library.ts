@@ -2,6 +2,7 @@
 import { db, uid, type FileMeta, type Folder, type Kind } from './db.ts';
 import { folderMap, restoreTarget, subtree, trashRoots, wouldCycle } from './tree.ts';
 import { deleteVersions } from './versions.ts';
+import { deleteChats } from '../ai/chats.ts';
 
 export type { FileMeta, Folder, Kind };
 
@@ -149,6 +150,7 @@ export async function deleteForever(id: string) {
 		tx.done
 	]);
 	await deleteVersions(id);
+	await deleteChats(id);
 	notify(id);
 }
 

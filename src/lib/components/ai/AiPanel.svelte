@@ -1,0 +1,301 @@
+<script lang="ts">
+	// Assistant side panel (all editors): conversations per file, streaming answers, quick actions and proposals
+	// with a preview and Accept / Reject. The editor-specific part comes from `adapter`.
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { ai, giveConsent, setModel } from '../../ai/settings.svelte.ts';
+	import { runTurn, trimHistory } from '../../ai/agent.ts';
+	import { defaultModel, GeminiError, listModels } from '../../ai/gemini.ts';
+	import { deleteChat, listChats, newChat, saveChat, titleOf, type Chat, type ChatMsg } from '../../ai/chats.ts';
+	import { mdToHtml } from '../../ai/md.ts';
+	import { systemPrompt } from '../../ai/prompt.ts';
+	import type { AiAdapter, PreviewItem } from '../../ai/types.ts';
+	import { i18n, t } from '../../i18n/index.svelte.ts';
+	import { toast } from '../../client/toast.svelte.ts';
+	import { withBase } from '../../client/base.ts';
+	import Icon from '../Icon.svelte';
+	import Menu from '../Menu.svelte';
+	import SlideView from '../slides/SlideView.svelte';
+
+	/** tick: any reactive value that changes with the editor's state (selection, revision), to refresh the selection hint. */
+	let { fileId, title, adapter, onclose, tick: tickDep = 0 }: { fileId: string; title: string; adapter: AiAdapter; onclose: () => void; tick?: unknown } = $props();
+
+	let chats = $state<Chat[]>([]);
+	let chat = $state<Chat>(untrack(() => newChat(fileId)));
+	let input = $state('');
+	let busy = $state(false);
+	let streaming = $state('');
+	let pendingSend = $state<string | null>(null);
+	let abort: AbortController | null = null;
+	let box = $state<HTMLDivElement>();
+	let field = $state<HTMLTextAreaElement>();
+
+	onMount(async () => {
+		chats = await listChats(fileId);
+		if (chats[0]) chat = chats[0];
+		void scrollDown();
+	});
+	onDestroy(() => abort?.abort());
+
+	async function scrollDown() {
+		await tick();
+		box?.scrollTo({ top: box.scrollHeight });
+	}
+
+	export function focus() {
+		field?.focus();
+	}
+
+	/** Fills the composer (quick actions that need the user to finish the sentence). */
+	export function prefill(text: string) {
+		input = text;
+		void tick().then(() => {
+			field?.focus();
+			field?.setSelectionRange(text.length, text.length);
+		});
+	}
+
+	function errorText(e: unknown): string {
+		if (e instanceof GeminiError) return e.kind === 'other' ? t().ai.errors.other + e.message : t().ai.errors[e.kind];
+		return t().ai.errors.other + ((e as Error)?.message ?? String(e));
+	}
+
+	async function persist() {
+		chat.updatedAt = Date.now();
+		await saveChat($state.snapshot(chat) as Chat);
+		chats = await listChats(fileId);
+	}
+
+	async function ensureModel(): Promise<string> {
+		if (ai.model) return ai.model;
+		const id = defaultModel(await listModels(ai.key));
+		if (!id) throw new GeminiError('model', 'no models');
+		setModel(id);
+		return id;
+	}
+
+	/** Note for the model about proposals decided since its last answer. */
+	function decisionNote(): string {
+		const notes: string[] = [];
+		for (const m of chat.messages) {
+			if (m.role !== 'model' || !m.ops?.length || m.noted || m.status === 'pending') continue;
+			notes.push(m.status === 'accepted' ? 'The user accepted and applied your previous proposal.' : m.status === 'rejected' ? 'The user rejected your previous proposal.' : 'Your previous proposal could not be applied (the file changed).');
+			m.noted = true;
+		}
+		return notes.length ? `(${notes.join(' ')})\n\n` : '';
+	}
+
+	export async function send(text = input) {
+		const q = text.trim();
+		if (!q || busy) return;
+		if (!ai.key) return;
+		if (!ai.consent) {
+			pendingSend = q;
+			return;
+		}
+		input = '';
+		busy = true;
+		streaming = '';
+		const user: ChatMsg = { role: 'user', text: q, at: Date.now() };
+		chat.messages.push(user);
+		if (!chat.title) chat.title = titleOf(q);
+		void scrollDown();
+		abort = new AbortController();
+		try {
+			if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new GeminiError('offline', 'offline');
+			const model = await ensureModel();
+			adapter.begin?.();
+			const system = systemPrompt({ lang: i18n.locale === 'es' ? 'es' : 'en', app: 'Mai Docs', editor: t().ai.editors[adapter.kind], guide: adapter.guide(), context: adapter.context(), title });
+			const r = await runTurn({
+				key: ai.key,
+				model,
+				history: trimHistory($state.snapshot(chat.contents) as Chat['contents']),
+				user: decisionNote() + q,
+				system,
+				tools: adapter.tools,
+				signal: abort.signal,
+				onText: (s) => {
+					streaming = s;
+					void scrollDown();
+				}
+			});
+			chat.contents = r.history;
+			chat.messages.push({ role: 'model', text: r.text, ops: r.ops.length ? r.ops : undefined, status: r.ops.length ? 'pending' : undefined, usage: r.usage, at: Date.now() });
+		} catch (e) {
+			chat.messages.push({ role: 'model', text: '', error: errorText(e), at: Date.now() });
+		} finally {
+			busy = false;
+			streaming = '';
+			abort = null;
+			await persist();
+			void scrollDown();
+		}
+	}
+
+	function decide(m: ChatMsg, ok: boolean) {
+		if (!m.ops) return;
+		if (!ok) m.status = 'rejected';
+		else {
+			const err = adapter.apply(m.ops);
+			m.status = err ? 'stale' : 'accepted';
+			if (err) toast.warn(`${t().ai.stale}: ${err}`);
+			else toast.success(t().ai.applied);
+		}
+		void persist();
+	}
+
+	async function startNew() {
+		abort?.abort();
+		chat = newChat(fileId);
+		input = '';
+		field?.focus();
+	}
+
+	async function open(c: Chat) {
+		abort?.abort();
+		chat = c;
+		void scrollDown();
+	}
+
+	async function remove(c: Chat) {
+		await deleteChat(c.id);
+		chats = await listChats(fileId);
+		if (c.id === chat.id) chat = chats[0] ?? newChat(fileId);
+	}
+
+	function key(e: KeyboardEvent) {
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+			e.preventDefault();
+			void send();
+		}
+	}
+
+	const sel = $derived((void tickDep, adapter.selection()));
+</script>
+
+<aside class="no-print flex w-96 max-w-full shrink-0 flex-col border-l border-line bg-surface" aria-label={t().ai.title}>
+	<div class="flex items-center gap-1 border-b border-line px-3 py-2">
+		<Icon name="sparkles" size={16} />
+		<h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title={chat.title || t().ai.untitled}>{chat.title || t().ai.title}</h2>
+		<button class="tb" title={t().ai.newChat} aria-label={t().ai.newChat} onclick={startNew}><Icon name="plus" size={16} /></button>
+		<Menu title={t().ai.chats} triggerClass="tb" align="right" disabled={!chats.length}>
+			{#snippet icon()}<Icon name="restore" size={16} />{/snippet}
+			{#snippet children(close)}
+				<div class="max-h-80 w-72 overflow-y-auto">
+					{#each chats as c (c.id)}
+						<div class="flex items-center">
+							<button class="menu-item min-w-0 flex-1" aria-current={c.id === chat.id} onclick={() => (close(), open(c))}><span class="truncate">{c.title || t().ai.untitled}</span></button>
+							<button class="tb !p-1 hover:text-bad" title={t().ai.deleteChat} aria-label={t().ai.deleteChat} onclick={() => remove(c)}><Icon name="trash" size={14} /></button>
+						</div>
+					{/each}
+				</div>
+			{/snippet}
+		</Menu>
+		<button class="tb" title={t().common.close} aria-label={t().common.close} onclick={onclose}><Icon name="x" size={16} /></button>
+	</div>
+
+	{#if !ai.key}
+		<div class="m-3 rounded-lg border border-line bg-surface-2 p-3 text-sm">
+			<p class="mb-2">{t().ai.noKey}</p>
+			<a class="btn btn-primary !py-1" href={withBase('/settings#ai')}><Icon name="settings" size={14} />{t().ai.goSettings}</a>
+		</div>
+	{:else}
+		<div bind:this={box} class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-sm [scrollbar-width:thin]" aria-live="polite">
+			{#if !chat.messages.length}
+				<p class="text-muted">{t().ai.empty}</p>
+				<p class="pt-1 text-xs font-medium text-faint">{t().ai.quick}</p>
+				<div class="flex flex-wrap gap-1.5">
+					{#each adapter.quick() as q (q.id)}
+						<button class="rounded-full border border-line px-2.5 py-1 text-xs hover:bg-surface-2 disabled:opacity-50" disabled={busy || (q.needsSelection && !sel)} onclick={() => (q.prompt.endsWith(' ') ? prefill(q.prompt) : send(q.prompt))}>{q.label}</button>
+					{/each}
+				</div>
+			{/if}
+			{#each chat.messages as m, i (i)}
+				{#if m.role === 'user'}
+					<div class="ml-8 rounded-lg bg-sel px-3 py-2 whitespace-pre-wrap">{m.text}</div>
+				{:else}
+					<div class="mr-4">
+						{#if m.error}
+							<p class="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-bad">{m.error}</p>
+						{:else if m.text}
+							<div class="ai-md">{@html mdToHtml(m.text)}</div>
+						{/if}
+						{#if m.ops?.length}
+							<div class="mt-2 rounded-lg border {m.status === 'pending' ? 'border-accent' : 'border-line'} p-2">
+								<p class="mb-1.5 text-xs font-medium text-muted">{t().ai.proposal}</p>
+								{#each m.status === 'pending' ? adapter.preview(m.ops) : m.ops.map((o): PreviewItem => ({ title: o.summary })) as p, k (k)}
+									<div class="mb-2 last:mb-0">
+										<p class="text-xs font-medium">{p.title}</p>
+										{#if p.before}<p class="mt-0.5 line-clamp-6 rounded bg-bad/10 px-2 py-1 text-xs whitespace-pre-wrap line-through decoration-bad/60">{p.before}</p>{/if}
+										{#if p.after}<p class="mt-0.5 line-clamp-[12] rounded bg-accent/10 px-2 py-1 text-xs whitespace-pre-wrap">{p.after}</p>{/if}
+										{#if p.cells?.length}
+											<table class="mt-1 w-full text-xs">
+												<tbody>
+													{#each p.cells.slice(0, 40) as c (c.addr)}
+														<tr class="border-t border-line"><td class="pr-2 font-mono text-faint">{c.addr}</td><td class="pr-2 text-muted line-through">{c.before}</td><td class="font-mono">{c.after}</td></tr>
+													{/each}
+												</tbody>
+											</table>
+											{#if p.cells.length > 40}<p class="text-xs text-faint">+{p.cells.length - 40}</p>{/if}
+										{/if}
+										{#if p.slides}
+											<div class="mt-1 flex flex-wrap gap-1.5">
+												{#each p.slides.slides as s (s.id)}
+													<div class="overflow-hidden rounded ring-1 ring-line"><SlideView content={p.slides.content} slide={s} scale={150 / p.slides.content.size.w} thumb /></div>
+												{/each}
+											</div>
+										{/if}
+									</div>
+								{/each}
+								{#if m.status === 'pending'}
+									<div class="mt-2 flex gap-2">
+										<button class="btn btn-primary !py-1" onclick={() => decide(m, true)}><Icon name="check" size={14} />{t().ai.accept}</button>
+										<button class="btn !py-1" onclick={() => decide(m, false)}>{t().ai.reject}</button>
+									</div>
+								{:else}
+									<p class="mt-1 text-xs {m.status === 'accepted' ? 'text-accent' : 'text-faint'}">{m.status === 'accepted' ? t().ai.accepted : m.status === 'rejected' ? t().ai.rejected : t().ai.stale}</p>
+								{/if}
+							</div>
+						{/if}
+						{#if m.usage?.total}<p class="mt-1 text-[0.7rem] text-faint">{t().ai.tokens(m.usage.total)}</p>{/if}
+					</div>
+				{/if}
+			{/each}
+			{#if busy}
+				<div class="mr-4">
+					{#if streaming}<div class="ai-md">{@html mdToHtml(streaming)}</div>{:else}<p class="animate-pulse text-muted">{t().ai.thinking}</p>{/if}
+				</div>
+			{/if}
+		</div>
+
+		{#if pendingSend !== null}
+			<div class="m-3 mt-0 rounded-lg border border-accent/50 bg-surface-2 p-3 text-sm" role="dialog" aria-label={t().ai.consentTitle}>
+				<p class="mb-1 font-medium">{t().ai.consentTitle}</p>
+				<p class="mb-2 text-muted">{t().ai.consentText}</p>
+				<div class="flex gap-2">
+					<button
+						class="btn btn-primary !py-1"
+						onclick={() => {
+							const q = pendingSend!;
+							pendingSend = null;
+							giveConsent();
+							void send(q);
+						}}>{t().ai.consentAccept}</button
+					>
+					<button class="btn !py-1" onclick={() => (pendingSend = null)}>{t().common.cancel}</button>
+				</div>
+			</div>
+		{/if}
+
+		<div class="border-t border-line p-2">
+			<p class="mb-1 truncate px-1 text-[0.7rem] text-faint">{sel || t().ai.selectionNone} · {ai.model}</p>
+			<div class="flex items-end gap-1">
+				<textarea bind:this={field} bind:value={input} rows="2" class="input max-h-40 min-h-[2.5rem] flex-1 resize-none !py-1.5 text-sm [field-sizing:content]" placeholder={t().ai.placeholder} aria-label={t().ai.placeholder} onkeydown={key}></textarea>
+				{#if busy}
+					<button class="btn !px-2" title={t().ai.stop} aria-label={t().ai.stop} onclick={() => abort?.abort()}><Icon name="stop" size={16} /></button>
+				{:else}
+					<button class="btn btn-primary !px-2" title={t().ai.send} aria-label={t().ai.send} disabled={!input.trim()} onclick={() => send()}><Icon name="send" size={16} /></button>
+				{/if}
+			</div>
+		</div>
+	{/if}
+</aside>

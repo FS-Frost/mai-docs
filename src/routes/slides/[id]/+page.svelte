@@ -9,6 +9,8 @@
 	import Canvas from '#lib/components/slides/Canvas.svelte';
 	import Thumbs from '#lib/components/slides/Thumbs.svelte';
 	import SlideSorter from '#lib/components/slides/SlideSorter.svelte';
+	import AiPanel from '#lib/components/ai/AiPanel.svelte';
+	import { slideAdapter } from '#lib/ai/slide-adapter.ts';
 	import SlidesToolbar from '#lib/components/slides/SlidesToolbar.svelte';
 	import ThemeDialog from '#lib/components/slides/ThemeDialog.svelte';
 	import Present from '#lib/components/slides/Present.svelte';
@@ -74,6 +76,20 @@
 		localStorage.setItem(VIEW_KEYS[k], view[k] ? '1' : '0');
 	}
 	let sorterOpen = $state(false);
+	let aiOpen = $state(false);
+	const slideAi = slideAdapter({
+		deck: () => deck,
+		actions: {
+			export_pptx: () => void exportPptx(),
+			export_pdf: () => printPdf(),
+			present: () => ((presentWindowed = false), (presenting = deck?.current ?? 0)),
+			find_replace: () => ((findOpen = true), (replaceOpen = true)),
+			version_history: () => (versionsOpen = true),
+			theme: () => (themeOpen = true),
+			motion_panel: () => ((motionOpen = true), (aiOpen = false)),
+			slide_sorter: () => (sorterOpen = true)
+		}
+	});
 
 	function addGuide(axis: 'x' | 'y') {
 		if (!deck) return;
@@ -368,13 +384,14 @@
 					{/snippet}
 				</Menu>
 				<button class="tb" title="{t().doc.find} (Ctrl+F)" aria-label={t().doc.find} aria-pressed={findOpen} disabled={!deck} onclick={() => (findOpen = !findOpen)}><Icon name="search" /></button>
+				{#if !readonly}<button class="tb" title={t().ai.open} aria-label={t().ai.open} aria-pressed={aiOpen} disabled={!deck} onclick={() => ((aiOpen = !aiOpen), aiOpen && ((motionOpen = false), (chartEdit = null)))}><Icon name="sparkles" /></button>{/if}
 			{/snippet}
 			{#snippet actions()}
 				<button class="btn btn-primary ml-1 !py-1" disabled={!deck} onclick={() => ((presentWindowed = false), (presenting = deck?.current ?? 0))}><Icon name="present" size={16} /><span class="hidden sm:inline">{t().slides.present}</span></button>
 			{/snippet}
 		</EditorHeader>
 		{#if deck}
-			{#if !readonly}<SlidesToolbar {deck} onimage={pickImage} ontheme={() => (themeOpen = true)} {oninsert} {motionOpen} onmotion={() => ((motionOpen = !motionOpen), (chartEdit = null))} />{/if}
+			{#if !readonly}<SlidesToolbar {deck} onimage={pickImage} ontheme={() => (themeOpen = true)} {oninsert} {motionOpen} onmotion={() => ((motionOpen = !motionOpen), (chartEdit = null), (aiOpen = false))} />{/if}
 			{#if readonly}
 				<div class="border-b border-warn/40 bg-warn/10 px-4 py-1.5 text-sm text-warn">{t().file.readOnlyDetail}</div>
 			{/if}
@@ -411,6 +428,7 @@
 						></textarea>
 					</div>
 					{#if motionOpen && !readonly}<MotionPanel {deck} onclose={() => (motionOpen = false)} />{/if}
+					{#if aiOpen && !readonly && meta}<AiPanel fileId={id} title={meta.title} adapter={slideAi} tick={`${deck.current}|${deck.selection.join(',')}|${deck.content.slides.length}`} onclose={() => (aiOpen = false)} />{/if}
 					{#if editedChart && !readonly}
 						{@const ch = editedChart}
 						<DocChartPanel

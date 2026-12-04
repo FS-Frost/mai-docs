@@ -9,6 +9,7 @@
 	import { toast } from '#lib/client/toast.svelte.ts';
 	import { exportLibrary, importLibrary } from '#lib/files/backup.ts';
 	import { download } from '#lib/files/save.ts';
+	import AiSettings from '#lib/components/ai/AiSettings.svelte';
 
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
@@ -117,6 +118,8 @@
 			<button class="btn" onclick={restore}><Icon name="upload" size={16} />{t().library.backupImport}</button>
 		</div>
 	</section>
+
+	<AiSettings />
 
 	<section class="rounded-xl border border-line bg-surface p-4">
 		<h2 class="mb-3 flex items-center gap-2 font-medium"><Icon name="install" size={18} />{t().settings.install}</h2>

@@ -25,6 +25,8 @@ export type Folder = { id: string; name: string; parentId?: string; createdAt: n
 export type VersionRecord = { id: string; fileId: string; at: number; size: number; content: unknown; label?: string; auto: boolean };
 
 export type BlobRecord = { id: string; docId: string; blob: Blob; type: string };
+/** Assistant conversation (v4); shape in ai/chats.ts. */
+export type AiChatRecord = { id: string; fileId: string; updatedAt: number; [k: string]: unknown };
 export type HandleRecord = { id: string; handle: FileSystemFileHandle; name: string };
 
 interface Schema extends DBSchema {
@@ -34,6 +36,7 @@ interface Schema extends DBSchema {
 	handles: { key: string; value: HandleRecord };
 	folders: { key: string; value: Folder };
 	versions: { key: string; value: VersionRecord; indexes: { fileId: string } };
+	aiChats: { key: string; value: AiChatRecord; indexes: { fileId: string } };
 }
 
 export type DB = IDBPDatabase<Schema>;
@@ -41,11 +44,12 @@ export type DB = IDBPDatabase<Schema>;
 let dbp: Promise<DB> | undefined;
 
 export function db(): Promise<DB> {
-	return (dbp ??= openDB<Schema>('mai-docs', 3, {
+	return (dbp ??= openDB<Schema>('mai-docs', 4, {
 		upgrade(d, old) {
-			// Additive versions: v1 = files/contents/blobs/handles, v2 = folders, v3 = versions.
+			// Additive versions: v1 = files/contents/blobs/handles, v2 = folders, v3 = versions, v4 = aiChats.
 			if (old < 2) d.createObjectStore('folders', { keyPath: 'id' });
 			if (old < 3) d.createObjectStore('versions', { keyPath: 'id' }).createIndex('fileId', 'fileId');
+			if (old < 4) d.createObjectStore('aiChats', { keyPath: 'id' }).createIndex('fileId', 'fileId');
 			if (old >= 1) return;
 			const files = d.createObjectStore('files', { keyPath: 'id' });
 			files.createIndex('updatedAt', 'updatedAt');

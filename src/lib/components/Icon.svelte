@@ -114,7 +114,10 @@
 		footnote: 'M4 8h11 M4 13h11 M4 18h7 M18 4v6 M16 6l2-2',
 		crop: 'M6 2v14a2 2 0 0 0 2 2h14 M2 6h14a2 2 0 0 1 2 2v14',
 		adjust: 'M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4',
-		sorter: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'
+		sorter: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+		sparkles: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z M5 3l.6 1.4L7 5l-1.4.6L5 7l-.6-1.4L3 5l1.4-.6z',
+		send: 'M22 2 11 13 M22 2l-7 20-4-9-9-4z',
+		stop: 'M6 6h12v12H6z'
 	} as const;
 	export type IconName = keyof typeof ICONS;
 </script>

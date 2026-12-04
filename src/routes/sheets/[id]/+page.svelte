@@ -18,6 +18,9 @@
 	import CleanupDialog from '#lib/components/sheets/CleanupDialog.svelte';
 	import ValidationPanel from '#lib/components/sheets/ValidationPanel.svelte';
 	import CondFormatPanel from '#lib/components/sheets/CondFormatPanel.svelte';
+	import AiPanel from '#lib/components/ai/AiPanel.svelte';
+	import { sheetAdapter } from '#lib/ai/sheet-adapter.ts';
+	import { rangeA1 } from '#lib/sheets/addr.ts';
 	import ChartPanel from '#lib/components/charts/ChartPanel.svelte';
 	import { chartData, resolveRange } from '#lib/sheets/charts.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -156,6 +159,19 @@
 
 	let cleanup = $state<'dedupe' | 'split' | null>(null);
 	let validationOpen = $state(false);
+	let aiOpen = $state(false);
+	const sheetAi = sheetAdapter({
+		view: () => view,
+		actions: {
+			export_xlsx: () => void exportAs('xlsx'),
+			export_csv: () => void exportAs('csv'),
+			print: () => (printOpen = true),
+			find_replace: () => ((findOpen = true), (replaceOpen = true)),
+			version_history: () => (versionsOpen = true),
+			conditional_format_panel: () => ((cfOpen = true), (validationOpen = false)),
+			validation_panel: () => ((validationOpen = true), (cfOpen = false))
+		}
+	});
 	let cfOpen = $state(false);
 	let printOpen = $state(false);
 	let printJob = $state.raw<{ options: PrintOptions; targets: { sheet: SheetModel; range?: CellRange }[] } | null>(null);
@@ -293,6 +309,9 @@
 					{/snippet}
 				</Menu>
 			{/snippet}
+			{#snippet actions()}
+				{#if !readonly}<button class="tb" title={t().ai.open} aria-label={t().ai.open} aria-pressed={aiOpen} disabled={!view} onclick={() => (aiOpen = !aiOpen)}><Icon name="sparkles" /></button>{/if}
+			{/snippet}
 		</EditorHeader>
 		{#if view}
 			{#if !readonly}<SheetToolbar {view} oncleanup={(k) => (cleanup = k)} onvalidation={() => ((validationOpen = true), (cfOpen = false), view && (view.editingChart = null))} oncondformat={() => ((cfOpen = true), (validationOpen = false), view && (view.editingChart = null))} />{/if}
@@ -313,6 +332,9 @@
 						onshortcut={(e) => (view ? A.shortcut(view, e, readonly) : false)}
 					/>
 				</div>
+				{#if aiOpen && view && meta && !readonly}
+					<AiPanel fileId={id} title={meta.title} adapter={sheetAi} tick={`${view.sheet.id}|${rangeA1(view.primary)}|${view.book.rev}`} onclose={() => ((aiOpen = false), view && view.focusTick++)} />
+				{/if}
 				{#if cfOpen && view && !editing}
 					<CondFormatPanel {view} onclose={() => ((cfOpen = false), view && view.focusTick++)} />
 				{/if}
