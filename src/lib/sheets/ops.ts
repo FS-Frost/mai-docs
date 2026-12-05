@@ -320,6 +320,34 @@ export function fillChanges(sheet: Sheet, source: Range, target: Range, dateLike
 	return changes;
 }
 
+/**
+ * Ctrl+D / Ctrl+R (Sheets, Excel): plain copies, no series. Down: a range taller than one row copies its first row
+ * into the rest; a single row copies the row above it. Right: the same with columns. Formulas are shifted.
+ */
+export function copyFillChanges(sheet: Sheet, g: Range, dir: 'down' | 'right'): CellChange[] {
+	const down = dir === 'down';
+	const single = down ? g.r1 === g.r2 : g.c1 === g.c2;
+	if (single && (down ? g.r1 === 0 : g.c1 === 0)) return [];
+	const src = single ? (down ? g.r1 - 1 : g.c1 - 1) : down ? g.r1 : g.c1;
+	const from = src + 1;
+	const to = down ? g.r2 : g.c2;
+	const changes: CellChange[] = [];
+	for (let line = down ? g.c1 : g.r1; line <= (down ? g.c2 : g.r2); line++) {
+		const s = sheet.cells.get(down ? cellKey(src, line) : cellKey(line, src));
+		for (let p = from; p <= to; p++) {
+			const key = down ? cellKey(p, line) : cellKey(line, p);
+			if (!s) {
+				changes.push([key, undefined]);
+				continue;
+			}
+			const cell: Cell = { ...s };
+			if (s.f) cell.f = down ? shiftFormula(s.f, p - src, 0) : shiftFormula(s.f, 0, p - src);
+			changes.push([key, cell]);
+		}
+	}
+	return changes;
+}
+
 function linearStep(xs: number[]) {
 	const d = xs[1] - xs[0];
 	for (let i = 2; i < xs.length; i++) if (Math.abs(xs[i] - xs[i - 1] - d) > 1e-9) return d === 0 ? 0 : (xs[xs.length - 1] - xs[0]) / (xs.length - 1);

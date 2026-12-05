@@ -1,7 +1,9 @@
 // Spreadsheet commands shared by the toolbar, context menu and keyboard shortcuts.
 import { i18n, t } from '../i18n/index.svelte.ts';
 import { toast } from '../client/toast.svelte.ts';
-import { changeDecimals, presetCode, type FmtPreset } from './format.ts';
+import { changeDecimals, displayText, presetCode, type FmtPreset } from './format.ts';
+import { copyFillChanges } from './ops.ts';
+import { jsDateToSerial } from './values.ts';
 import { hasContent, usedRange, type BorderSide, type CellStyle } from './model.ts';
 import type { SheetView } from './view.svelte.ts';
 import { cellKey } from './addr.ts';
@@ -175,7 +177,69 @@ export function shortcut(v: SheetView, e: KeyboardEvent, readonly: boolean): boo
 		toggleStyle(v, 'strike');
 		return true;
 	}
+	// Google Sheets shortcuts (Help → Keyboard shortcuts).
+	if ((k === 'd' || k === 'r') && !e.shiftKey && !e.altKey) {
+		e.preventDefault();
+		copyFill(v, k === 'd' ? 'down' : 'right');
+		return true;
+	}
+	// Ctrl+; date, Ctrl+Shift+; time, Ctrl+Alt+Shift+; date and time. e.code: the key, whatever the layout prints.
+	if (e.code === 'Semicolon') {
+		e.preventDefault();
+		insertNow(v, e.shiftKey ? (e.altKey ? 'datetime' : 'time') : 'date');
+		return true;
+	}
+	if (e.code === 'Backquote' && !e.shiftKey) {
+		e.preventDefault();
+		v.showFormulas = !v.showFormulas;
+		return true;
+	}
+	if (e.code === 'Backslash' && !e.shiftKey) {
+		e.preventDefault();
+		v.book.clear(v.sheet.id, v.ranges, 'formats');
+		return true;
+	}
+	if (e.shiftKey && !e.altKey && (k === 'e' || k === 'l' || k === 'r')) {
+		e.preventDefault();
+		setStyle(v, { hAlign: k === 'e' ? 'center' : k === 'l' ? 'left' : 'right' });
+		return true;
+	}
+	const digit = /^Digit([1-6])$/.exec(e.code);
+	if (digit && e.shiftKey && !e.altKey) {
+		e.preventDefault();
+		const presets: (FmtPreset | { code: string })[] = ['number', 'time', 'date', 'currency', 'percent', { code: '0.00E+00' }];
+		setNumFmt(v, presets[Number(digit[1]) - 1]);
+		return true;
+	}
 	return false;
+}
+
+/** Ctrl+D / Ctrl+R on every selected range, one undo step. */
+export function copyFill(v: SheetView, dir: 'down' | 'right') {
+	const s = v.sheet;
+	const ranges = v.book.clampRanges(s, v.ranges);
+	v.book.group(s.id, () => {
+		for (const g of ranges) v.book.setCells(s.id, copyFillChanges(s, g, dir));
+	});
+}
+
+/** Today / now as a value in the selected cells, with the locale's date/time format (Ctrl+;). */
+export function insertNow(v: SheetView, what: 'date' | 'time' | 'datetime') {
+	const serial = jsDateToSerial(new Date());
+	const value = what === 'date' ? Math.floor(serial) : what === 'time' ? serial - Math.floor(serial) : serial;
+	const fmt = presetCode(what, i18n.locale);
+	const s = v.sheet;
+	v.book.group(s.id, () => {
+		v.book.setCells(s.id, [[cellKey(v.active.r, v.active.c), { ...v.book.cell(s, v.active.r, v.active.c), v: value, f: undefined }]]);
+		v.book.setStyle(s.id, [{ r1: v.active.r, c1: v.active.c, r2: v.active.r, c2: v.active.c }], { numFmt: fmt });
+	});
+}
+
+/** Text of now in the locale format (Ctrl+; while editing a cell inserts it at the caret). */
+export function nowText(what: 'date' | 'time' | 'datetime') {
+	const serial = jsDateToSerial(new Date());
+	const value = what === 'date' ? Math.floor(serial) : what === 'time' ? serial - Math.floor(serial) : serial;
+	return displayText(value, presetCode(what, i18n.locale), i18n.locale);
 }
 
 // ---------- Data cleanup ----------

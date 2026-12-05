@@ -17,9 +17,16 @@ export function parseInput(text: string, locale: Locale, currentFmt?: string): P
 	if (text.startsWith('=') && text.length > 1) {
 		// Typed in the UI language (es: SUMA(A1;B1)*1,5) → canonical (SUM(A1,B1)*1.5). Text that cannot be read is
 		// kept exactly as typed (the cell shows #ERROR! and the user sees their own text to fix it).
-		const typed = text.slice(1).trim();
-		const canonical = toCanonical(typed, locale, isKnownFunction);
-		const ast = tryParse(canonical);
+		let typed = text.slice(1).trim();
+		let canonical = toCanonical(typed, locale, isKnownFunction);
+		let ast = tryParse(canonical);
+		if (!ast) {
+			// Like Google Sheets: Enter closes what was left open ("=SUM(A1:A3" → "=SUM(A1:A3)").
+			const closed = autoClose(typed);
+			const c2 = closed === typed ? null : toCanonical(closed, locale, isKnownFunction);
+			const a2 = c2 ? tryParse(c2) : null;
+			if (a2) [typed, canonical, ast] = [closed, c2!, a2];
+		}
 		const f = ast ? canonical : typed;
 		const out: Parsed = { f };
 		if (ast && ast.t === 'fn' && !currentFmt) {
@@ -38,6 +45,38 @@ export function parseInput(text: string, locale: Locale, currentFmt?: string): P
 		return numFmt ? { v: p.value, numFmt } : { v: p.value };
 	}
 	return { v: text };
+}
+
+/**
+ * Closes what a formula left open at its end: an unterminated "string", then the open ( and { in reverse order.
+ * Quoted sheet names ('My sheet'!A1) are skipped. Returns the text unchanged when nothing is open or when a closer
+ * appears without its opener (that is a real error, not a missing end). The caller keeps the result only if it parses.
+ */
+export function autoClose(f: string): string {
+	const stack: string[] = [];
+	let i = 0;
+	while (i < f.length) {
+		const ch = f[i];
+		if (ch === '"' || ch === "'") {
+			// Strings and quoted sheet names; a doubled quote is an escaped quote.
+			let j = i + 1;
+			for (;;) {
+				if (j >= f.length) return ch === '"' ? autoClose(f + '"') : f;
+				if (f[j] === ch) {
+					if (f[j + 1] === ch) j += 2;
+					else break;
+				} else j++;
+			}
+			i = j + 1;
+			continue;
+		}
+		if (ch === '(' || ch === '{') stack.push(ch === '(' ? ')' : '}');
+		else if (ch === ')' || ch === '}') {
+			if (stack.pop() !== ch) return f;
+		}
+		i++;
+	}
+	return stack.length ? f + stack.reverse().join('') : f;
 }
 
 /** Text shown in the editor for a cell (formulas with '=', numbers in locale form without grouping). */

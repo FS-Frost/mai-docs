@@ -948,7 +948,7 @@ const en = {
 		general: 'General',
 		formulas: 'Formulas',
 		formulasText:
-			'Formulas start with “=” and always use English function names with “,” between arguments, e.g. =SUM(A1:A10), =IF(B2>0,"yes","no"), =VLOOKUP(A2,Sheet2!A:B,2,FALSE). Reference other sheets with Sheet2!A1 or \'My sheet\'!A1.',
+			'Formulas start with “=”, e.g. =SUM(A1:A10), =IF(B2>0,"yes","no"), =VLOOKUP(A2,Sheet2!A:B,2,FALSE). Reference other sheets with Sheet2!A1 or \'My sheet\'!A1. Enter closes parentheses and quotes left open (=SUM(A1:A3 → =SUM(A1:A3)).',
 		storageText:
 			'Files are stored only in this browser. Use Export (or the library backup) to keep copies or move them to another device.',
 		keys: {
@@ -975,7 +975,17 @@ const en = {
 			copy: 'Copy / cut / paste (works with Excel and Google Sheets)',
 			selectAll: 'Select all',
 			objects: 'Select the next image or chart',
-			objectMove: 'Move the selected image or chart (Shift = 10 px); Delete removes it; Enter edits a chart'
+			objectMove: 'Move the selected image or chart (Shift = 10 px); Delete removes it; Enter edits a chart',
+			autocomplete: 'While typing a formula: accept the suggested function',
+			newLine: 'New line inside the cell',
+			fillSelection: 'Enter the same input in every selected cell',
+			fillDownRight: 'Fill down / right (copies the first row or column)',
+			insertDate: 'Insert today’s date / the current time (Ctrl+Alt+Shift+; date and time)',
+			selectRowCol: 'Select whole rows / columns',
+			alignKeys: 'Center / align left / align right',
+			numFmtKeys: 'Number, time, date, currency, percent, scientific format',
+			clearFormat: 'Clear formatting',
+			showFormulas: 'Show formulas instead of results'
 		}
 	}
 };

@@ -947,7 +947,7 @@ const es: Dict = {
 		general: 'General',
 		formulas: 'Fórmulas',
 		formulasText:
-			'Las fórmulas empiezan con «=» y siempre usan nombres de función en inglés con «,» entre argumentos, p. ej. =SUM(A1:A10), =IF(B2>0,"sí","no"), =VLOOKUP(A2,Hoja2!A:B,2,FALSE). Para otras hojas: Hoja2!A1 o \'Mi hoja\'!A1.',
+			'Las fórmulas empiezan con «=» y usan los nombres de Google Sheets en español con «;» entre argumentos y «,» decimal, p. ej. =SUMA(A1:A10), =SI(B2>0;"sí";"no"), =BUSCARV(A2;Hoja2!A:B;2;FALSO) (también se aceptan en inglés). Para otras hojas: Hoja2!A1 o \'Mi hoja\'!A1. Enter cierra los paréntesis y comillas que falten (=SUMA(A1:A3 → =SUMA(A1:A3)).',
 		storageText:
 			'Los archivos se guardan solo en este navegador. Usa Exportar (o la copia de la biblioteca) para conservar copias o llevarlos a otro dispositivo.',
 		keys: {
@@ -974,7 +974,17 @@ const es: Dict = {
 			copy: 'Copiar / cortar / pegar (funciona con Excel y Google Sheets)',
 			selectAll: 'Seleccionar todo',
 			objects: 'Seleccionar la siguiente imagen o gráfico',
-			objectMove: 'Mover la imagen o gráfico seleccionado (Shift = 10 px); Supr lo elimina; Enter edita un gráfico'
+			objectMove: 'Mover la imagen o gráfico seleccionado (Shift = 10 px); Supr lo elimina; Enter edita un gráfico',
+			autocomplete: 'Al escribir una fórmula: aceptar la función sugerida',
+			newLine: 'Salto de línea dentro de la celda',
+			fillSelection: 'Escribir lo mismo en todas las celdas seleccionadas',
+			fillDownRight: 'Rellenar hacia abajo / hacia la derecha (copia la primera fila o columna)',
+			insertDate: 'Insertar la fecha / la hora actual (Ctrl+Alt+Shift+; fecha y hora)',
+			selectRowCol: 'Seleccionar filas / columnas completas',
+			alignKeys: 'Centrar / alinear a la izquierda / a la derecha',
+			numFmtKeys: 'Formato número, hora, fecha, moneda, porcentaje, científico',
+			clearFormat: 'Borrar formato',
+			showFormulas: 'Mostrar fórmulas en vez de resultados'
 		}
 	}
 };

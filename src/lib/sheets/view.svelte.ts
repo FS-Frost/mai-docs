@@ -54,6 +54,9 @@ export class SheetView {
 		this.zoom = readZoom(fileId);
 	}
 
+	/** Ctrl+` (Sheets: View → Show formulas): cells show their formulas instead of the results. Not saved. */
+	showFormulas = $state(false);
+
 	/** Grid zoom (0.5–2), remembered per file on this device (localStorage; not part of the file). */
 	zoom = $state(1);
 

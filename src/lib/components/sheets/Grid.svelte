@@ -13,6 +13,8 @@
 	import type { CellImage, SheetObject } from '../../sheets/model.ts';
 	import { cellKey, colName, keyCol, type Range } from '../../sheets/addr.ts';
 	import type { Display } from '../../sheets/book.svelte.ts';
+	import { editText } from '../../sheets/input.ts';
+	import { nowText } from '../../sheets/actions.ts';
 	import { formulaRefs } from '../../sheets/formula/refs.ts';
 	import { FUNCTION_NAMES, isKnownFunction } from '../../sheets/formula/functions.ts';
 	import { fnCanonical, fnNameFor } from '../../sheets/formula/locale.ts';
@@ -153,10 +155,16 @@
 	// keyed {#each} leaves existing cell DOM untouched.
 	let cache = new Map<number, CellBox>();
 	let cacheTag: unknown[] = [];
+	/** Display of a cell; with "show formulas" (Ctrl+`) formulas are shown as typed, left-aligned. */
+	function shown(s: typeof sheet, r: number, c: number) {
+		const d = book.display(s, r, c);
+		const f = view.showFormulas ? s.cells.get(cellKey(r, c))?.f : undefined;
+		return f ? { ...d, text: editText({ f }, i18n.locale), align: 'left' as const, color: undefined } : d;
+	}
 	function cached(key: number, r: number, c: number, filterBtn: boolean): CellBox {
 		const hit = cache.get(key);
 		if (hit && hit.filterBtn === filterBtn) return hit;
-		let d = book.display(sheet, r, c);
+		let d = shown(sheet, r, c);
 		// Conditional formatting overlays the cell's own style (fill, text color, bold/italic/underline/strike).
 		const cf = sheet.condFormats.length ? book.condStyle(sheet, r, c) : null;
 		if (cf) {
@@ -169,7 +177,7 @@
 	}
 
 	function boxes(rs: number[], cs: number[]): CellBox[] {
-		const tag = [book.rev, rows, cols, sheet.id, i18n.locale];
+		const tag = [book.rev, rows, cols, sheet.id, i18n.locale, view.showFormulas];
 		if (tag.some((x, i) => x !== cacheTag[i])) {
 			cache = new Map();
 			cacheTag = tag;
@@ -229,7 +237,7 @@
 				y: rows.offset(m.r1),
 				w: cols.offset(m.c2 + 1) - cols.offset(m.c1),
 				h: rows.offset(m.r2 + 1) - rows.offset(m.r1),
-				d: book.display(s, m.r1, m.c1),
+				d: shown(s, m.r1, m.c1),
 				filterBtn: false,
 				img: s.cells.get(key)?.img
 			});
@@ -987,6 +995,13 @@
 				insertRef(pos, (sink!.selectionEnd ?? pos) - pos, '\n');
 				return;
 			}
+			if (mod && e.code === 'Semicolon') {
+				// Ctrl+; / Ctrl+Shift+; while typing: today's date / the time at the caret (Sheets).
+				e.preventDefault();
+				const pos = sink!.selectionStart ?? sink!.value.length;
+				insertRef(pos, (sink!.selectionEnd ?? pos) - pos, nowText(e.shiftKey ? (e.altKey ? 'datetime' : 'time') : 'date'));
+				return;
+			}
 			if (e.key === 'Enter') {
 				e.preventDefault();
 				if (mod) view.commitAll();
@@ -1059,6 +1074,17 @@
 				if (!readonly) view.startEdit(null, 'edit');
 				return;
 			case ' ': {
+				// Shift+Space selects the rows, Ctrl+Space the columns (Sheets).
+				if (e.shiftKey && !mod) {
+					e.preventDefault();
+					view.selectRows(view.primary.r1, view.primary.r2);
+					return;
+				}
+				if (mod && !e.shiftKey) {
+					e.preventDefault();
+					view.selectCols(view.primary.c1, view.primary.c2);
+					return;
+				}
 				// Space toggles checkboxes in the selection (like Sheets); otherwise it starts typing.
 				const rule = validationAt(sheet.validations, view.active.r, view.active.c)?.rule;
 				if (rule?.kind !== 'checkbox' || mod) break;
@@ -1097,17 +1123,6 @@
 			case 'Escape':
 				view.clip = null;
 				return;
-			case ' ':
-				if (e.shiftKey && !mod) {
-					e.preventDefault();
-					view.selectRows(view.primary.r1, view.primary.r2);
-					return;
-				}
-				if (mod && !e.shiftKey) {
-					e.preventDefault();
-					view.selectCols(view.primary.c1, view.primary.c2);
-					return;
-				}
 		}
 		if (mod && e.key.toLowerCase() === 'a') {
 			e.preventDefault();

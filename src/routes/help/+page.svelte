@@ -33,7 +33,17 @@
 		[`${mod}+A`, k.selectAll],
 		[`${mod}+Alt+O`, k.objects],
 		['← ↑ → ↓ / Delete / Enter', k.objectMove],
-		[`${mod}+B / I / U`, k.bold]
+		[`${mod}+B / I / U`, k.bold],
+		['Tab', k.autocomplete],
+		['Alt+Enter', k.newLine],
+		[`${mod}+Enter`, k.fillSelection],
+		[`${mod}+D / ${mod}+R`, k.fillDownRight],
+		[`${mod}+; / ${mod}+Shift+;`, k.insertDate],
+		['Shift+Space / Ctrl+Space', k.selectRowCol],
+		[`${mod}+Shift+E / L / R`, k.alignKeys],
+		[`${mod}+Shift+1–6`, k.numFmtKeys],
+		[`${mod}+\\`, k.clearFormat],
+		[`${mod}+\``, k.showFormulas]
 	]);
 </script>
 
