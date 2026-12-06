@@ -1,0 +1,5 @@
+import{r as e}from"./BCiCTKAo.js";var t=e({PAGE_MM:()=>n,defaultPage:()=>r,emptyDoc:()=>i,newDocContent:()=>a,pageDims:()=>o,plainText:()=>s}),n={A4:[210,297],Letter:[215.9,279.4],Legal:[215.9,355.6]},r=e=>({size:e===`es`?`A4`:`Letter`,orientation:`portrait`,margins:{top:25.4,right:25.4,bottom:25.4,left:25.4}}),i=()=>({type:`doc`,content:[{type:`paragraph`}]}),a=(e,t=i())=>({v:1,page:r(e),doc:t});function o(e){let[t,r]=n[e.size];return e.orientation===`portrait`?{w:t,h:r}:{w:r,h:t}}function s(e,t=`
+
+`){if(e.type===`text`)return e.text??``;if(e.type===`hardBreak`)return`
+`;let n=(e.content??[]).map(e=>s(e,t));return e.type===`tableRow`?n.join(`	`):n.join([`doc`,`bulletList`,`orderedList`,`taskList`,`blockquote`,`table`,`tableRow`,`listItem`,`taskItem`,`tableCell`,`tableHeader`].includes(e.type??``)?e.type===`doc`?t:`
+`:``)}export{s as a,o as i,t as n,a as r,n as t};

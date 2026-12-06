@@ -1,0 +1,4 @@
+import{r as e}from"./BCiCTKAo.js";import{f as t,n}from"./6_7jFH0l.js";var r=e({jsonToMarkdown:()=>s,markdownToJSON:()=>o,textToJSON:()=>c}),i,a=()=>i??=new t({extensions:n()});function o(e){let t=a().parse(e.replace(/\r\n?/g,`
+`));return t.content?.length?t:{type:`doc`,content:[{type:`paragraph`}]}}function s(e){return a().serialize(e)}function c(e){return{type:`doc`,content:e.replace(/\r\n?/g,`
+`).split(/\n{2,}/).map(e=>{let t=e.split(`
+`),n=[];return t.forEach((e,t)=>{t&&n.push({type:`hardBreak`}),e&&n.push({type:`text`,text:e})}),n.length?{type:`paragraph`,content:n}:{type:`paragraph`}})}}export{c as i,o as n,r,s as t};
