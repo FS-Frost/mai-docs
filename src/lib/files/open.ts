@@ -10,12 +10,13 @@ import { createFile, type FileMeta } from '../storage/library.ts';
 import { looksLikeText, SNIFF_BYTES } from './text-detect.ts';
 
 export const ACCEPT = {
-	doc: ['.docx', '.doc', '.md', '.markdown', '.txt', '.html', '.htm'],
+	doc: ['.docx', '.doc', '.txt', '.html', '.htm'],
 	sheet: ['.xlsx', '.xls', '.csv', '.tsv'],
 	slides: ['.pptx', '.ppt'],
-	pdf: ['.pdf']
+	pdf: ['.pdf'],
+	md: ['.md', '.markdown']
 };
-export const ACCEPT_ALL = [...ACCEPT.doc, ...ACCEPT.sheet, ...ACCEPT.slides, ...ACCEPT.pdf];
+export const ACCEPT_ALL = [...ACCEPT.doc, ...ACCEPT.sheet, ...ACCEPT.slides, ...ACCEPT.pdf, ...ACCEPT.md];
 
 const ext = (name: string) => (/\.[^.]+$/.exec(name.toLowerCase())?.[0] ?? '');
 const stem = (name: string) => name.replace(/\.[^.]+$/, '') || name;
@@ -36,6 +37,13 @@ export async function importFile(file: File, handle?: FileSystemFileHandle, fold
 	let meta: FileMeta;
 	const unknown = !ACCEPT_ALL.includes(e);
 	if (unknown && !looksLikeText(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()))) throw new Error(t().library.notText);
+	if (ACCEPT.md.includes(e)) {
+		// Markdown is kept exactly as written (md/model.ts); Ctrl+S can write it back without losing anything.
+		const { newMdContent } = await import('../md/model.ts');
+		meta = await createFile('md', title, newMdContent((await file.text()).replace(/^﻿/, '')), extra);
+		if (handle) await setHandle(meta.id, handle);
+		return { meta, warnings };
+	}
 	const { csvToSheet, docFromFile, readXlsx, readPptx, readPpt, xlsToXlsx } = await import('./convert.ts');
 	if (e === '.pdf') {
 		// Stored untouched; the user's annotations and form values are kept apart (pdf/model.ts).
@@ -147,7 +155,8 @@ export async function pickFiles(): Promise<{ file: File; handle?: FileSystemFile
 					{ description: t().kind.doc, accept: { 'application/octet-stream': ACCEPT.doc } },
 					{ description: t().kind.sheet, accept: { 'application/octet-stream': ACCEPT.sheet } },
 					{ description: t().kind.slides, accept: { 'application/octet-stream': ACCEPT.slides } },
-					{ description: t().kind.pdf, accept: { 'application/pdf': ACCEPT.pdf } }
+					{ description: t().kind.pdf, accept: { 'application/pdf': ACCEPT.pdf } },
+					{ description: t().kind.md, accept: { 'text/markdown': ACCEPT.md } }
 				]
 			});
 			return Promise.all(handles.map(async (h) => ({ file: await h.getFile(), handle: h })));

@@ -12,9 +12,10 @@ import type { SlidesContent } from '../src/lib/slides/model.ts';
 
 describe('templates', () => {
 	test('there are templates of every kind with names in both languages', () => {
-		for (const k of ['doc', 'sheet', 'slides'] as const) expect(TEMPLATES.filter((t) => t.kind === k).length).toBeGreaterThanOrEqual(3);
+		for (const k of ['doc', 'sheet', 'slides', 'md'] as const) expect(TEMPLATES.filter((t) => t.kind === k).length).toBeGreaterThanOrEqual(3);
 		for (const t of TEMPLATES) {
-			expect(t.name(true)).not.toBe(t.name(false));
+			// "README" is the same word in both languages.
+			if (t.id !== 'md-readme') expect(t.name(true)).not.toBe(t.name(false));
 			expect(t.desc(true).length).toBeGreaterThan(5);
 		}
 	});
@@ -33,6 +34,10 @@ describe('templates', () => {
 					new Engine(wb).rebuild();
 					for (const cell of wb.sheets[0].cells.values()) if (cell.f) expect(typeof cell.v).toBe('number');
 					expect((await writeXlsx(wb)).byteLength).toBeGreaterThan(1000);
+				} else if (tpl.kind === 'md') {
+					const m = c as { kind: string; text: string };
+					expect(m.kind).toBe('md');
+					expect(m.text.split('\n').length).toBeGreaterThan(10);
 				} else {
 					const s = c as SlidesContent;
 					expect(s.slides.length).toBeGreaterThanOrEqual(4);

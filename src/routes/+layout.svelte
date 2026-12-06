@@ -38,7 +38,7 @@
 		// Opened from the OS ("Open with Mai Docs", manifest file_handlers, Chromium).
 		window.launchQueue?.setConsumer(async ({ files }) => {
 			let last: string | null = null;
-			let kind: 'doc' | 'sheet' | 'slides' | 'pdf' = 'doc';
+			let kind: import('#lib/storage/db.ts').Kind = 'doc';
 			for (const h of files) {
 				try {
 					const file = await h.getFile();

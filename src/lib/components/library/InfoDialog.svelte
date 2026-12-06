@@ -6,6 +6,7 @@
 	import { fileVisible, folderMap, folderVisible, isWithin, parentOf, pathOf } from '../../storage/tree.ts';
 	import { listVersions } from '../../storage/versions.ts';
 	import Icon from '../Icon.svelte';
+	import { KIND_ICON } from '../../files/kinds.ts';
 
 	let {
 		target,
@@ -64,7 +65,7 @@
 <div class="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4" role="presentation" onmousedown={(e) => e.target === e.currentTarget && onclose()}>
 	<div bind:this={dlg} class="flex max-h-[80vh] w-full max-w-md flex-col rounded-xl border border-line bg-surface shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="info-title">
 		<div class="flex items-center gap-2 px-5 pt-4 pb-2">
-			<Icon name={target.type === 'folder' ? 'folder' : target.file.kind} />
+			<Icon name={target.type === 'folder' ? 'folder' : KIND_ICON[target.file.kind]} />
 			<h2 id="info-title" class="min-w-0 flex-1 truncate font-medium">{target.type === 'file' ? target.file.title : target.folder.name}</h2>
 		</div>
 		<dl class="grid min-h-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 overflow-y-auto px-5 py-2 text-sm">

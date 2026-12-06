@@ -1,5 +1,7 @@
 // Read-only text summary of a saved version (pure): the first paragraphs of a document, the sheets and a few cells of
 // a workbook, the slide titles of a presentation.
+import { previewLines } from '../md/model.ts';
+
 type Json = { type?: string; text?: string; content?: Json[] };
 
 function docText(node: Json, out: string[], max: number) {
@@ -13,9 +15,10 @@ function docText(node: Json, out: string[], max: number) {
 }
 const collect = (n: Json): string => (n.text ?? '') + (n.content ?? []).map(collect).join(n.type === 'paragraph' ? '' : ' ');
 
-export function versionSummary(kind: 'doc' | 'sheet' | 'slides' | 'pdf', content: unknown, max = 40): string[] {
+export function versionSummary(kind: 'doc' | 'sheet' | 'slides' | 'pdf' | 'md', content: unknown, max = 40): string[] {
 	const c = content as Record<string, unknown> | undefined;
 	if (!c) return [];
+	if (kind === 'md') return previewLines(String(c.text ?? ''), max);
 	if (kind === 'doc') {
 		const out: string[] = [];
 		docText((c.doc as Json) ?? {}, out, max);

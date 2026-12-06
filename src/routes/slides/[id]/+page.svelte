@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page as kitPage } from '$app/state';
 	import EditorHeader from '#lib/components/EditorHeader.svelte';
 	import VersionsDialog from '#lib/components/VersionsDialog.svelte';
@@ -10,6 +10,8 @@
 	import Thumbs from '#lib/components/slides/Thumbs.svelte';
 	import SlideSorter from '#lib/components/slides/SlideSorter.svelte';
 	import AiPanel from '#lib/components/ai/AiPanel.svelte';
+	import HelpPanel from '#lib/components/HelpPanel.svelte';
+	import { isHelpKey } from '#lib/help/content.ts';
 	import { slideAdapter } from '#lib/ai/slide-adapter.ts';
 	import SlidesToolbar from '#lib/components/slides/SlidesToolbar.svelte';
 	import ThemeDialog from '#lib/components/slides/ThemeDialog.svelte';
@@ -77,6 +79,15 @@
 	}
 	let sorterOpen = $state(false);
 	let aiOpen = $state(false);
+	// Help panel: one right panel at a time (opening the assistant, motion or a chart closes it, and the other way round).
+	let helpOpen = $state(false);
+	function toggleHelp() {
+		helpOpen = !helpOpen;
+		if (helpOpen) (aiOpen = false), (motionOpen = false), (chartEdit = null);
+	}
+	$effect(() => {
+		if (aiOpen || motionOpen || chartEdit) untrack(() => (helpOpen = false));
+	});
 	const slideAi = slideAdapter({
 		deck: () => deck,
 		actions: {
@@ -368,7 +379,7 @@
 	const notesValue = $derived(deck?.slide.notes ?? '');
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onkeydowncapture={(e) => isHelpKey(e) && presenting === null && (e.preventDefault(), e.stopPropagation(), toggleHelp())} />
 <svelte:head><title>{meta?.title ?? t().kind.slides} — {t().app.name}</title></svelte:head>
 
 {#if missing}
@@ -415,6 +426,7 @@
 				</Menu>
 				<button class="tb" title="{t().doc.find} (Ctrl+F)" aria-label={t().doc.find} aria-pressed={findOpen} disabled={!deck} onclick={() => (findOpen = !findOpen)}><Icon name="search" /></button>
 				{#if !readonly}<button class="tb" title={t().ai.open} aria-label={t().ai.open} aria-pressed={aiOpen} disabled={!deck} onclick={() => ((aiOpen = !aiOpen), aiOpen && ((motionOpen = false), (chartEdit = null)))}><Icon name="sparkles" /></button>{/if}
+				<button class="tb" title="{t().help.open} (Ctrl+/)" aria-label={t().help.open} aria-pressed={helpOpen} onclick={toggleHelp}><Icon name="help" /></button>
 			{/snippet}
 			{#snippet actions()}
 				<button class="btn btn-primary ml-1 !py-1" disabled={!deck} onclick={() => ((presentWindowed = false), (presenting = deck?.current ?? 0))}><Icon name="present" size={16} /><span class="hidden sm:inline">{t().slides.present}</span></button>
@@ -459,6 +471,7 @@
 					</div>
 					{#if motionOpen && !readonly}<MotionPanel {deck} onclose={() => (motionOpen = false)} />{/if}
 					{#if aiOpen && !readonly && meta}<AiPanel fileId={id} title={meta.title} adapter={slideAi} tick={`${deck.current}|${deck.selection.join(',')}|${deck.content.slides.length}`} onclose={() => (aiOpen = false)} />{/if}
+					{#if helpOpen}<HelpPanel section="slides" onclose={() => (helpOpen = false)} />{/if}
 					{#if editedChart && !readonly}
 						{@const ch = editedChart}
 						<DocChartPanel

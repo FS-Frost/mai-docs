@@ -23,6 +23,7 @@
 	--color-sheet: var(--c-sheet);
 	--color-slides: var(--c-slides);
 	--color-pdf: var(--c-pdf);
+	--color-md: var(--c-md);
 	--color-grid: var(--c-grid);
 	--color-grid-head: var(--c-grid-head);
 	--color-grid-head-active: var(--c-grid-head-active);
@@ -51,6 +52,7 @@
 	--c-sheet: #1b8a4b;
 	--c-slides: #d9480f;
 	--c-pdf: #b02a5b;
+	--c-md: #6741d9;
 	--c-grid: #e1e3e8;
 	--c-grid-head: #f3f4f7;
 	--c-grid-head-active: #dbe3fb;
@@ -77,6 +79,7 @@
 	--c-sheet: #4cbf7c;
 	--c-slides: #f08c4a;
 	--c-pdf: #ec6f9b;
+	--c-md: #a48bf5;
 	--c-grid: #30343d;
 	--c-grid-head: #22252c;
 	--c-grid-head-active: #2c3657;
@@ -541,6 +544,37 @@ body {
 	}
 	.paper .doc-fn-text {
 		background: none !important;
+	}
+}
+
+/* ---------- Markdown preview: the shared look (md/styles.ts) mapped to the theme tokens ---------- */
+.md-preview {
+	--md-fg: var(--c-fg);
+	--md-muted: var(--c-muted);
+	--md-line: var(--c-line);
+	--md-link: var(--c-accent);
+	--md-code-bg: var(--c-surface-2);
+}
+:root[data-theme='dark'] .md-preview {
+	--md-hl-comment: #9198a1;
+	--md-hl-keyword: #ff7b72;
+	--md-hl-string: #a5d6ff;
+	--md-hl-number: #79c0ff;
+	--md-hl-title: #d2a8ff;
+	--md-hl-meta: #7ee787;
+}
+/* Printing a Markdown file prints only its rendered text (light, whatever the theme). */
+.md-print {
+	display: none;
+}
+@media print {
+	.md-print {
+		display: block !important;
+	}
+	.md-print pre,
+	.md-print tr,
+	.md-print img {
+		break-inside: avoid;
 	}
 }
 

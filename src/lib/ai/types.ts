@@ -16,7 +16,7 @@ export type PreviewItem = {
 export type QuickAction = { id: string; label: string; prompt: string; needsSelection?: boolean };
 
 export type AiAdapter = {
-	kind: 'doc' | 'sheet' | 'slides';
+	kind: 'doc' | 'sheet' | 'slides' | 'md';
 	/** Editor-specific instructions (how this editor works, which tools to use). */
 	guide: () => string;
 	/** Current file as text for the model (already truncated), including the selection. */

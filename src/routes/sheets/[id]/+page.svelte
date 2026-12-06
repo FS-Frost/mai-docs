@@ -19,6 +19,8 @@
 	import ValidationPanel from '#lib/components/sheets/ValidationPanel.svelte';
 	import CondFormatPanel from '#lib/components/sheets/CondFormatPanel.svelte';
 	import AiPanel from '#lib/components/ai/AiPanel.svelte';
+	import HelpPanel from '#lib/components/HelpPanel.svelte';
+	import { isHelpKey } from '#lib/help/content.ts';
 	import { sheetAdapter } from '#lib/ai/sheet-adapter.ts';
 	import { rangeA1 } from '#lib/sheets/addr.ts';
 	import ChartPanel from '#lib/components/charts/ChartPanel.svelte';
@@ -160,6 +162,13 @@
 	let cleanup = $state<'dedupe' | 'split' | null>(null);
 	let validationOpen = $state(false);
 	let aiOpen = $state(false);
+	// Help panel (one right panel at a time: it closes the assistant and the other way round).
+	let helpOpen = $state(false);
+	function toggleHelp() {
+		helpOpen = !helpOpen;
+		if (helpOpen) aiOpen = false;
+		else if (view) view.focusTick++;
+	}
 	const sheetAi = sheetAdapter({
 		view: () => view,
 		actions: {
@@ -302,7 +311,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKey} onpointerdown={(e) => ctxMenu && !(e.target as HTMLElement).closest('[data-ctx-menu]') && (ctxMenu = null)} />
+<svelte:window onkeydown={onKey} onkeydowncapture={(e) => isHelpKey(e) && (e.preventDefault(), e.stopPropagation(), toggleHelp())} onpointerdown={(e) => ctxMenu && !(e.target as HTMLElement).closest('[data-ctx-menu]') && (ctxMenu = null)} />
 <svelte:head><title>{meta?.title ?? t().kind.sheet} — {t().app.name}</title></svelte:head>
 
 {#if missing}
@@ -330,7 +339,8 @@
 				</Menu>
 			{/snippet}
 			{#snippet actions()}
-				{#if !readonly}<button class="tb" title={t().ai.open} aria-label={t().ai.open} aria-pressed={aiOpen} disabled={!view} onclick={() => (aiOpen = !aiOpen)}><Icon name="sparkles" /></button>{/if}
+				{#if !readonly}<button class="tb" title={t().ai.open} aria-label={t().ai.open} aria-pressed={aiOpen} disabled={!view} onclick={() => ((aiOpen = !aiOpen), (helpOpen = false))}><Icon name="sparkles" /></button>{/if}
+				<button class="tb" title="{t().help.open} (Ctrl+/)" aria-label={t().help.open} aria-pressed={helpOpen} onclick={toggleHelp}><Icon name="help" /></button>
 			{/snippet}
 		</EditorHeader>
 		{#if view}
@@ -355,6 +365,7 @@
 				{#if aiOpen && view && meta && !readonly}
 					<AiPanel fileId={id} title={meta.title} adapter={sheetAi} tick={`${view.sheet.id}|${rangeA1(view.primary)}|${view.book.rev}`} onclose={() => ((aiOpen = false), view && view.focusTick++)} />
 				{/if}
+				{#if helpOpen}<HelpPanel section="sheets" onclose={() => ((helpOpen = false), view && view.focusTick++)} />{/if}
 				{#if cfOpen && view && !editing}
 					<CondFormatPanel {view} onclose={() => ((cfOpen = false), view && view.focusTick++)} />
 				{/if}

@@ -7,10 +7,11 @@
 	import ThemeToggle from './ThemeToggle.svelte';
 
 	const path = $derived(routePath(page.url.pathname));
+	// Help opens on the section of the screen you are on (the library's own tab from the library).
 	const links = $derived([
-		{ href: '/', label: t().nav.library, icon: 'open' as const },
-		{ href: '/help', label: t().nav.help, icon: 'help' as const },
-		{ href: '/settings', label: t().nav.settings, icon: 'settings' as const }
+		{ href: '/', to: '/', label: t().nav.library, icon: 'open' as const },
+		{ href: '/help', to: path === '/' ? '/help#library' : path === '/help' ? '/help' : '/help#general', label: t().nav.help, icon: 'help' as const },
+		{ href: '/settings', to: '/settings', label: t().nav.settings, icon: 'settings' as const }
 	]);
 </script>
 
@@ -22,7 +23,7 @@
 		</a>
 		<nav class="ml-auto flex items-center gap-1">
 			{#each links as l (l.href)}
-				<a href={withBase(l.href)} class="tb gap-1.5 px-2.5 {path === l.href ? 'bg-accent-soft text-accent' : ''}" aria-current={path === l.href ? 'page' : undefined}>
+				<a href={withBase(l.to)} class="tb gap-1.5 px-2.5 {path === l.href ? 'bg-accent-soft text-accent' : ''}" aria-current={path === l.href ? 'page' : undefined}>
 					<Icon name={l.icon} />
 					<span class="hidden sm:inline">{l.label}</span>
 				</a>

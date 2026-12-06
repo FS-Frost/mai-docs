@@ -11,6 +11,8 @@
 	import PdfSidebar from '#lib/components/pdf/PdfSidebar.svelte';
 	import PdfReader from '#lib/components/pdf/PdfReader.svelte';
 	import PdfTranslate from '#lib/components/pdf/PdfTranslate.svelte';
+	import HelpPanel from '#lib/components/HelpPanel.svelte';
+	import { isHelpKey } from '#lib/help/content.ts';
 	import SignatureDialog from '#lib/components/pdf/SignatureDialog.svelte';
 	import { HIGHLIGHT_COLORS, INK_COLORS, rotate, TEXT_SIZES, wrap, type PdfAnnot, type PdfContent, type Pt, type TextItem } from '#lib/pdf/model.ts';
 	import { openPdf } from '#lib/pdf/pdfjs.ts';
@@ -60,6 +62,12 @@
 	let reading = $state(false);
 	let speaking = $state<{ page: number; box: { x1: number; y1: number; x2: number; y2: number } } | null>(null);
 	let translating = $state(false);
+	// Help panel: one right panel at a time (it closes Translate and the other way round).
+	let helpOpen = $state(false);
+	function toggleHelp() {
+		helpOpen = !helpOpen;
+		if (helpOpen) translating = false;
+	}
 	let fullscreen = $state(false);
 
 	// View settings (⚙), kept in this browser.
@@ -437,7 +445,7 @@
 	});
 </script>
 
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onkeydowncapture={(e) => isHelpKey(e) && (e.preventDefault(), e.stopPropagation(), toggleHelp())} />
 <svelte:document onfullscreenchange={() => (fullscreen = !!document.fullscreenElement)} />
 
 {#snippet colors(list: string[], current: string, set: (c: string) => void)}
@@ -472,6 +480,9 @@
 							<button class="menu-item" onclick={() => (close(), (versionsOpen = true))}><Icon name="restore" size={16} />{t().versions.title}…</button>
 						{/snippet}
 					</Menu>
+				{/snippet}
+				{#snippet actions()}
+					<button class="tb" title="{t().help.open} (Ctrl+/)" aria-label={t().help.open} aria-pressed={helpOpen} onclick={toggleHelp}><Icon name="help" /></button>
 				{/snippet}
 			</EditorHeader>
 		{/if}
@@ -515,7 +526,7 @@
 				<span class="tb-sep"></span>
 			{/if}
 			<button class="tb" title={t().pdf.readAloud} aria-label={t().pdf.readAloud} aria-pressed={reading} disabled={!doc} onclick={() => (reading = !reading)}><Icon name="speaker" /></button>
-			<button class="tb" title={t().pdf.translate} aria-label={t().pdf.translate} aria-pressed={translating} disabled={!doc} onclick={() => (translating = !translating)}><Icon name="translate" /></button>
+			<button class="tb" title={t().pdf.translate} aria-label={t().pdf.translate} aria-pressed={translating} disabled={!doc} onclick={() => ((translating = !translating), (helpOpen = false))}><Icon name="translate" /></button>
 			<span class="tb-sep"></span>
 			<button class="tb" title="{t().pdf.zoomOut} (Ctrl −)" aria-label={t().pdf.zoomOut} onclick={() => viewer?.zoom('out')}><Icon name="minus" /></button>
 			<button class="tb" title="{t().pdf.zoomIn} (Ctrl +)" aria-label={t().pdf.zoomIn} onclick={() => viewer?.zoom('in')}><Icon name="plus" /></button>
@@ -611,6 +622,7 @@
 				{/if}
 			</div>
 			{#if translating && doc}<PdfTranslate source={translateSource} onclose={() => (translating = false)} />{/if}
+		{#if helpOpen}<HelpPanel section="pdf" onclose={() => (helpOpen = false)} />{/if}
 		</div>
 	</div>
 {/if}

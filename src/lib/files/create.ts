@@ -3,6 +3,7 @@ import { newDocContent } from '../docs/model.ts';
 import { i18n, t } from '../i18n/index.svelte.ts';
 import { newWorkbook, toContent } from '../sheets/model.ts';
 import { createFile } from '../storage/library.ts';
+import type { Kind } from '../storage/db.ts';
 
 export async function newDocument(folderId?: string) {
 	return createFile('doc', t().library.untitledDoc, newDocContent(i18n.locale), { folderId });
@@ -18,11 +19,19 @@ export async function newPresentation(folderId?: string) {
 	return createFile('slides', t().library.untitledSlides, newDeckContent(themeById('simple')), { folderId });
 }
 
+export async function newMarkdown(folderId?: string) {
+	const { newMdContent } = await import('../md/model.ts');
+	return createFile('md', t().library.untitledMd, newMdContent(), { folderId });
+}
+
+const ROUTE: Record<Kind, string> = { doc: '/docs/', sheet: '/sheets/', slides: '/slides/', pdf: '/pdf/', md: '/md/' };
+
 /** App route of a library file. */
-export const fileRoute = (kind: 'doc' | 'sheet' | 'slides' | 'pdf', id: string) => (kind === 'doc' ? `/docs/${id}` : kind === 'sheet' ? `/sheets/${id}` : kind === 'pdf' ? `/pdf/${id}` : `/slides/${id}`);
+export const fileRoute = (kind: Kind, id: string) => `${ROUTE[kind]}${id}`;
 
 /** New empty file, optionally inside a library folder. */
-export const newOfKind = (kind: 'doc' | 'sheet' | 'slides', folderId?: string) => (kind === 'doc' ? newDocument(folderId) : kind === 'sheet' ? newSpreadsheet(folderId) : newPresentation(folderId));
+export const newOfKind = (kind: 'doc' | 'sheet' | 'slides' | 'md', folderId?: string) =>
+	kind === 'doc' ? newDocument(folderId) : kind === 'sheet' ? newSpreadsheet(folderId) : kind === 'md' ? newMarkdown(folderId) : newPresentation(folderId);
 
 /** New file from a template (files/templates.ts), named after it, optionally inside a library folder. */
 export async function newFromTemplate(id: string, folderId?: string) {

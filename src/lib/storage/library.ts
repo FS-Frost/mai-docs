@@ -125,6 +125,19 @@ export async function duplicateFile(id: string, title: string) {
 	return copy;
 }
 
+/** Copies the images of file `fromId` referenced in `text` to file `toId` (new ids); returns `text` with the new ids. */
+export async function cloneBlobsInto(fromId: string, toId: string, text: string): Promise<string> {
+	const d = await db();
+	let out = text;
+	for (const b of await d.getAllFromIndex('blobs', 'docId', fromId)) {
+		if (!text.includes(b.id)) continue;
+		const nb = uid();
+		await d.put('blobs', { ...b, id: nb, docId: toId });
+		out = out.split(b.id).join(nb);
+	}
+	return out;
+}
+
 /**
  * Copies one file (content + its images/media with new ids) into `folderId`, without notifying.
  * Versions, assistant chats and disk handles are not copied.

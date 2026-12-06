@@ -8,8 +8,9 @@ import { newSlide } from '../slides/layouts.ts';
 import { textDoc, type LayoutKind, type Placeholder, type ShapeEl, type SlidesContent } from '../slides/model.ts';
 import { themeById } from '../slides/themes.ts';
 import { dateSerial } from '../sheets/values.ts';
+import { newMdContent, type MdContent } from '../md/model.ts';
 
-export type TemplateKind = 'doc' | 'sheet' | 'slides';
+export type TemplateKind = 'doc' | 'sheet' | 'slides' | 'md';
 export type Template = { id: string; kind: TemplateKind; name: (es: boolean) => string; desc: (es: boolean) => string; build: (locale: Locale) => unknown };
 
 // ---------- Documents ----------
@@ -292,6 +293,49 @@ const SLIDES: Template[] = [
 	}
 ];
 
-export const TEMPLATES: Template[] = [...DOCS, ...SHEETS, ...SLIDES];
+// ---------- Markdown ----------
+
+const MD: Template[] = [
+	{
+		id: 'md-readme',
+		kind: 'md',
+		name: () => 'README',
+		desc: (es) => (es ? 'Presentación de un proyecto: qué es, cómo instalarlo y usarlo.' : 'Project introduction: what it is, how to install and use it.'),
+		build: (locale) =>
+			newMdContent(
+				locale === 'es'
+					? `# Nombre del proyecto\n\nUna frase que explique qué hace y para quién es.\n\n## Funciones\n\n- Primera función\n- Segunda función\n- Tercera función\n\n## Instalación\n\n\`\`\`bash\nnpm install nombre-del-proyecto\n\`\`\`\n\n## Uso\n\n\`\`\`js\nimport { ejemplo } from 'nombre-del-proyecto';\n\nejemplo();\n\`\`\`\n\n## Configuración\n\n| Opción | Valor por defecto | Descripción |\n| ------ | ----------------- | ----------- |\n| \`modo\` | \`normal\` | Cómo se comporta |\n| \`idioma\` | \`es\` | Idioma de los mensajes |\n\n## Contribuir\n\n1. Haz un fork del repositorio.\n2. Crea una rama para tu cambio.\n3. Abre una solicitud de cambios.\n\n## Licencia\n\nMIT\n`
+					: `# Project name\n\nOne sentence that says what it does and who it is for.\n\n## Features\n\n- First feature\n- Second feature\n- Third feature\n\n## Installation\n\n\`\`\`bash\nnpm install project-name\n\`\`\`\n\n## Usage\n\n\`\`\`js\nimport { example } from 'project-name';\n\nexample();\n\`\`\`\n\n## Configuration\n\n| Option | Default | Description |\n| ------ | ------- | ----------- |\n| \`mode\` | \`normal\` | How it behaves |\n| \`lang\` | \`en\` | Language of the messages |\n\n## Contributing\n\n1. Fork the repository.\n2. Create a branch for your change.\n3. Open a pull request.\n\n## License\n\nMIT\n`
+			)
+	},
+	{
+		id: 'md-notes',
+		kind: 'md',
+		name: (es) => (es ? 'Notas de reunión' : 'Meeting notes'),
+		desc: (es) => (es ? 'Asistentes, temas, decisiones y tareas con casillas.' : 'Attendees, topics, decisions and tasks with checkboxes.'),
+		build: (locale) =>
+			newMdContent(
+				locale === 'es'
+					? `# Reunión: tema\n\n**Fecha:** ${today(locale)}  \n**Asistentes:** Ana, Luis, Marta\n\n## Temas\n\n1. Estado del proyecto\n2. Próximos pasos\n3. Varios\n\n## Notas\n\n- \n\n## Decisiones\n\n- \n\n## Tareas\n\n- [ ] Tarea — responsable — fecha\n- [ ] Tarea — responsable — fecha\n`
+					: `# Meeting: topic\n\n**Date:** ${today(locale)}  \n**Attendees:** Ann, Luke, Mary\n\n## Topics\n\n1. Project status\n2. Next steps\n3. Other\n\n## Notes\n\n- \n\n## Decisions\n\n- \n\n## Action items\n\n- [ ] Task — owner — date\n- [ ] Task — owner — date\n`
+			)
+	},
+	{
+		id: 'md-journal',
+		kind: 'md',
+		name: (es) => (es ? 'Diario y tareas' : 'Journal and to-dos'),
+		desc: (es) => (es ? 'Una página por día: prioridades, tareas y notas.' : 'One page per day: priorities, to-dos and notes.'),
+		build: (locale) =>
+			newMdContent(
+				locale === 'es'
+					? `# ${today(locale)}\n\n## Prioridades\n\n1. \n2. \n3. \n\n## Tareas\n\n- [ ] \n- [ ] \n- [x] Ejemplo de tarea hecha\n\n## Notas\n\n> Una idea o cita para recordar.\n\n---\n\n## Mañana\n\n- \n`
+					: `# ${today(locale)}\n\n## Priorities\n\n1. \n2. \n3. \n\n## To-dos\n\n- [ ] \n- [ ] \n- [x] Example of a finished task\n\n## Notes\n\n> An idea or a quote to remember.\n\n---\n\n## Tomorrow\n\n- \n`
+			)
+	}
+];
+
+const today = (locale: Locale) => new Date().toLocaleDateString(locale === 'es' ? 'es' : 'en', { day: 'numeric', month: 'long', year: 'numeric' });
+
+export const TEMPLATES: Template[] = [...DOCS, ...SHEETS, ...SLIDES, ...MD];
 export const templatesOf = (kind: TemplateKind) => TEMPLATES.filter((t) => t.kind === kind);
-export type TemplateContent = DocContent | WorkbookContent | SlidesContent;
+export type TemplateContent = DocContent | WorkbookContent | SlidesContent | MdContent;

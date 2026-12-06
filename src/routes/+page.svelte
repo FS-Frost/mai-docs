@@ -38,11 +38,13 @@
 	import { fileVisible, folderMap, folderVisible, isWithin, parentOf, pathOf, trashRoots } from '#lib/storage/tree.ts';
 	import { importFile, isSupported, pickFiles } from '#lib/files/open.ts';
 	import { fileRoute, newFromTemplate, newOfKind } from '#lib/files/create.ts';
+	import { KIND_CLASS, KIND_ICON } from '#lib/files/kinds.ts';
+	import MdThumb from '#lib/components/library/MdThumb.svelte';
 	import TemplateDialog from '#lib/components/library/TemplateDialog.svelte';
 	import InfoDialog from '#lib/components/library/InfoDialog.svelte';
 	import StorageFooter from '#lib/components/library/StorageFooter.svelte';
 
-	type Tab = 'all' | 'doc' | 'sheet' | 'slides' | 'pdf' | 'trash';
+	type Tab = 'all' | 'doc' | 'sheet' | 'slides' | 'pdf' | 'md' | 'trash';
 	type Sort = 'updated' | 'title' | 'created' | 'size' | 'kind';
 	type View = 'list' | 'grid';
 	type Item = { key: string; name: string; updated: number; created: number; size: number; path: string } & ({ type: 'folder'; folder: Folder; count: number } | { type: 'file'; file: FileMeta });
@@ -188,8 +190,7 @@
 	});
 
 	const kindLabel = (i: Item) => (i.type === 'folder' ? t().library.folder : t().kind[i.file.kind]);
-	const KIND_CLASS = { doc: 'bg-doc/12 text-doc', sheet: 'bg-sheet/12 text-sheet', slides: 'bg-slides/12 text-slides', pdf: 'bg-pdf/12 text-pdf' } as const;
-	const iconOf = (i: Item) => (i.type === 'folder' ? 'folder' : i.file.kind);
+	const iconOf = (i: Item) => (i.type === 'folder' ? 'folder' : KIND_ICON[i.file.kind]);
 	const tintOf = (i: Item) => (i.type === 'folder' ? 'bg-accent-soft text-accent' : KIND_CLASS[i.file.kind]);
 	const metaOf = (i: Item) => (i.type === 'folder' ? t().library.items(i.count) : formatBytes(i.size));
 
@@ -232,7 +233,7 @@
 		await goto(fileRoute(meta.kind, meta.id));
 	}
 
-	async function create(kind: 'doc' | 'sheet' | 'slides') {
+	async function create(kind: 'doc' | 'sheet' | 'slides' | 'md') {
 		const meta = await newOfKind(kind, current);
 		await goto(fileRoute(kind, meta.id));
 	}
@@ -598,6 +599,7 @@
 		{ id: 'sheet' as Tab, label: t().library.filterSheets },
 		{ id: 'slides' as Tab, label: t().library.filterSlides },
 		{ id: 'pdf' as Tab, label: t().library.filterPdf },
+		{ id: 'md' as Tab, label: t().library.filterMd },
 		{ id: 'trash' as Tab, label: t().library.trash }
 	]);
 
@@ -668,6 +670,7 @@
 				<button class="menu-item" onclick={() => (close(), create('doc'))}><span class="text-doc"><Icon name="doc" size={16} /></span>{t().kind.doc}</button>
 				<button class="menu-item" onclick={() => (close(), create('sheet'))}><span class="text-sheet"><Icon name="sheet" size={16} /></span>{t().kind.sheet}</button>
 				<button class="menu-item" onclick={() => (close(), create('slides'))}><span class="text-slides"><Icon name="slides" size={16} /></span>{t().kind.slides}</button>
+				<button class="menu-item" onclick={() => (close(), create('md'))}><span class="text-md"><Icon name="markdown" size={16} /></span>{t().kind.md}</button>
 				<div class="my-1 border-t border-line"></div>
 				<button class="menu-item" onclick={() => (close(), newFolder())}><Icon name="folderPlus" size={16} />{t().library.folder}</button>
 				<div class="my-1 border-t border-line"></div>
@@ -825,6 +828,8 @@
 								<SlidesThumb id={i.file.id} rev={i.file.updatedAt} />
 							{:else if i.type === 'file' && i.file.kind === 'pdf'}
 								<PdfThumb id={i.file.id} rev={i.file.updatedAt} />
+							{:else if i.type === 'file' && i.file.kind === 'md'}
+								<MdThumb id={i.file.id} rev={i.file.updatedAt} />
 							{:else}
 								<span class="absolute inset-0 grid place-items-center"><span class="grid size-14 place-items-center rounded-xl {tintOf(i)}"><Icon name={iconOf(i)} size={30} /></span></span>
 							{/if}
@@ -875,6 +880,7 @@
 			<button class="menu-item" onclick={() => (close(), create('doc'))}><Icon name="doc" size={16} />{t().library.newDoc}</button>
 			<button class="menu-item" onclick={() => (close(), create('sheet'))}><Icon name="sheet" size={16} />{t().library.newSheet}</button>
 			<button class="menu-item" onclick={() => (close(), create('slides'))}><Icon name="slides" size={16} />{t().library.newSlides}</button>
+			<button class="menu-item" onclick={() => (close(), create('md'))}><Icon name="markdown" size={16} />{t().library.newMd}</button>
 			<div class="my-1 border-t border-line"></div>
 			<button class="menu-item" onclick={async () => (close(), openFiles(await pickFiles()))}><Icon name="open" size={16} />{t().library.open}</button>
 			{#if canPaste || shown.length}<div class="my-1 border-t border-line"></div>{/if}

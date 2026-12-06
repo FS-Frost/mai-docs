@@ -4,6 +4,8 @@
 	import { withBase } from '../client/base.ts';
 	import { t } from '../i18n/index.svelte.ts';
 	import type { SaveStatus } from '../storage/autosave.svelte.ts';
+	import type { Kind } from '../storage/db.ts';
+	import { KIND_CLASS, KIND_ICON } from '../files/kinds.ts';
 	import Icon from './Icon.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
@@ -17,7 +19,7 @@
 		actions
 	}: {
 		title: string;
-		kind: 'doc' | 'sheet' | 'slides' | 'pdf';
+		kind: Kind;
 		status: SaveStatus;
 		readonly?: boolean;
 		onrename: (t: string) => void;
@@ -46,8 +48,8 @@
 <header class="no-print border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
 	<div class="flex h-12 items-center gap-2 px-2 sm:px-3">
 		<a href={withBase('/')} class="tb" title={t().file.backToLibrary} aria-label={t().file.backToLibrary}><Icon name="back" /></a>
-		<span class="grid size-8 shrink-0 place-items-center rounded-md {kind === 'doc' ? 'bg-doc/12 text-doc' : kind === 'sheet' ? 'bg-sheet/12 text-sheet' : kind === 'pdf' ? 'bg-pdf/12 text-pdf' : 'bg-slides/12 text-slides'}">
-			<Icon name={kind} size={18} />
+		<span class="grid size-8 shrink-0 place-items-center rounded-md {KIND_CLASS[kind]}">
+			<Icon name={KIND_ICON[kind]} size={18} />
 		</span>
 		<input
 			class="min-w-0 flex-1 truncate rounded border border-transparent bg-transparent px-1.5 py-1 text-[0.95rem] font-medium outline-none hover:border-line focus:border-accent sm:max-w-md"
