@@ -10,11 +10,12 @@ import { createFile, type FileMeta } from '../storage/library.ts';
 import { looksLikeText, SNIFF_BYTES } from './text-detect.ts';
 
 export const ACCEPT = {
-	doc: ['.docx', '.md', '.markdown', '.txt', '.html', '.htm'],
-	sheet: ['.xlsx', '.csv', '.tsv'],
-	slides: ['.pptx']
+	doc: ['.docx', '.doc', '.md', '.markdown', '.txt', '.html', '.htm'],
+	sheet: ['.xlsx', '.xls', '.csv', '.tsv'],
+	slides: ['.pptx', '.ppt'],
+	pdf: ['.pdf']
 };
-export const ACCEPT_ALL = [...ACCEPT.doc, ...ACCEPT.sheet, ...ACCEPT.slides];
+export const ACCEPT_ALL = [...ACCEPT.doc, ...ACCEPT.sheet, ...ACCEPT.slides, ...ACCEPT.pdf];
 
 const ext = (name: string) => (/\.[^.]+$/.exec(name.toLowerCase())?.[0] ?? '');
 const stem = (name: string) => name.replace(/\.[^.]+$/, '') || name;
@@ -35,20 +36,35 @@ export async function importFile(file: File, handle?: FileSystemFileHandle, fold
 	let meta: FileMeta;
 	const unknown = !ACCEPT_ALL.includes(e);
 	if (unknown && !looksLikeText(new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()))) throw new Error(t().library.notText);
-	const { csvToSheet, docFromFile, readXlsx, readPptx } = await import('./convert.ts');
+	const { csvToSheet, docFromFile, readXlsx, readPptx, readPpt, xlsToXlsx } = await import('./convert.ts');
+	if (e === '.pdf') {
+		// Stored untouched; the user's annotations and form values are kept apart (pdf/model.ts).
+		const id = uid();
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		const { pdfInfo } = await import('../pdf/pdfjs.ts');
+		const info = await pdfInfo(bytes).catch(() => null);
+		if (!info) throw new Error(t().pdf.invalid);
+		const blobId = await putBlob(id, new Blob([bytes as BlobPart], { type: 'application/pdf' }));
+		const { newPdfContent } = await import('../pdf/model.ts');
+		meta = await createFile('pdf', title, newPdfContent(blobId, 'pages' in info ? info.pages : 0), { ...extra, size: bytes.length }, id);
+		if ('password' in info) warnings.push(t().pdf.passwordNote);
+		return { meta, warnings };
+	}
 	if (unknown || ACCEPT.doc.includes(e)) {
 		const id = uid();
-		const { json, lossy } = await docFromFile(file, unknown ? '.txt' : e, id);
-		if (lossy) warnings.push(t().doc.importLossy);
+		const { json, lossy } = await legacy(() => docFromFile(file, unknown ? '.txt' : e, id));
+		if (lossy) warnings.push(e === '.doc' ? t().library.legacyLossy : t().doc.importLossy);
 		meta = await createFile('doc', title, newDocContent(locale, json), extra, id);
 		// Only .docx can be written back as-is (others would lose formatting on Ctrl+S).
 		if (handle && e === '.docx') await setHandle(meta.id, handle);
 	} else if (ACCEPT.sheet.includes(e)) {
 		let content;
 		const id = uid();
-		if (e === '.xlsx') {
-			const res = await readXlsx(await file.arrayBuffer(), t().sheet.sheetName, (blob) => putBlob(id, blob));
+		if (e === '.xlsx' || e === '.xls') {
+			const bytes = e === '.xls' ? await legacy(async () => xlsToXlsx(await file.arrayBuffer())) : await file.arrayBuffer();
+			const res = await readXlsx(bytes, t().sheet.sheetName, (blob) => putBlob(id, blob));
 			content = res.content;
+			if (e === '.xls') warnings.push(t().library.xlsStyles);
 			if (res.lost.length) warnings.push(t().sheet.importLossy(res.lost.map((l) => lostLabel(l)).join(', ')));
 			if (res.chartsSimplified) warnings.push(t().chart.simplified);
 		} else {
@@ -60,6 +76,10 @@ export async function importFile(file: File, handle?: FileSystemFileHandle, fold
 		}
 		meta = await createFile('sheet', title, content, extra, id);
 		if (handle && e === '.xlsx') await setHandle(meta.id, handle);
+	} else if (e === '.ppt') {
+		const content = await legacy(async () => readPpt(await file.arrayBuffer()));
+		warnings.push(t().library.legacyLossy);
+		meta = await createFile('slides', title, content, extra);
 	} else if (ACCEPT.slides.includes(e)) {
 		const id = uid();
 		const res = await readPptx(new Uint8Array(await file.arrayBuffer()), {
@@ -73,6 +93,19 @@ export async function importFile(file: File, handle?: FileSystemFileHandle, fold
 		if (handle) await setHandle(meta.id, handle);
 	} else throw new Error(t().library.unsupported(file.name));
 	return { meta, warnings };
+}
+
+/** Runs a legacy Office reader, turning its errors into messages for the user. */
+async function legacy<T>(fn: () => Promise<T>): Promise<T> {
+	try {
+		return await fn();
+	} catch (err) {
+		const kind = (err as { kind?: string })?.kind;
+		if (kind === 'encrypted') throw new Error(t().library.legacyEncrypted);
+		if (kind === 'old') throw new Error(t().library.legacyOld);
+		if (kind === 'invalid' || /Unsupported|password|encrypt|CFB|corrupt/i.test(String((err as Error)?.message))) throw new Error(t().library.legacyInvalid);
+		throw err;
+	}
 }
 
 function lostLabel(l: LostKind) {
@@ -113,7 +146,8 @@ export async function pickFiles(): Promise<{ file: File; handle?: FileSystemFile
 					{ description: t().library.allSupported, accept: { 'application/octet-stream': ACCEPT_ALL } },
 					{ description: t().kind.doc, accept: { 'application/octet-stream': ACCEPT.doc } },
 					{ description: t().kind.sheet, accept: { 'application/octet-stream': ACCEPT.sheet } },
-					{ description: t().kind.slides, accept: { 'application/octet-stream': ACCEPT.slides } }
+					{ description: t().kind.slides, accept: { 'application/octet-stream': ACCEPT.slides } },
+					{ description: t().kind.pdf, accept: { 'application/pdf': ACCEPT.pdf } }
 				]
 			});
 			return Promise.all(handles.map(async (h) => ({ file: await h.getFile(), handle: h })));

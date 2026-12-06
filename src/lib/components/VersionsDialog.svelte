@@ -18,7 +18,7 @@
 		onclose
 	}: {
 		fileId: string;
-		kind: 'doc' | 'sheet' | 'slides';
+		kind: 'doc' | 'sheet' | 'slides' | 'pdf';
 		readonly?: boolean;
 		/** Current content (saved as a version before restoring, or when naming the current state). */
 		current: () => unknown;

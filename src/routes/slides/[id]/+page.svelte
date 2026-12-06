@@ -148,6 +148,35 @@
 		}
 	}
 
+	/** PDF file: one page per slide (the slide as a 1920 px picture), hidden slides left out like when presenting. */
+	async function exportPdfFile() {
+		if (!deck || !meta || exporting) return;
+		exporting = true;
+		deck.stopEditing();
+		try {
+			const { PDFDocument } = await import('pdf-lib');
+			const pdf = await PDFDocument.create();
+			pdf.setTitle(meta.title);
+			const { w, h } = deck.content.size;
+			for (const s of deck.content.slides) {
+				if (s.hidden) continue;
+				const png = await pdf.embedPng(new Uint8Array(await (await slidePng(s)).arrayBuffer()));
+				const page = pdf.addPage([w * 0.75, h * 0.75]);
+				page.drawImage(png, { x: 0, y: 0, width: w * 0.75, height: h * 0.75 });
+			}
+			if (!pdf.getPageCount()) pdf.addPage([w * 0.75, h * 0.75]);
+			const name = fileName(meta.title, '.pdf');
+			const res = await saveAs(new Blob([(await pdf.save()) as BlobPart], { type: 'application/pdf' }), { name, mime: 'application/pdf', ext: '.pdf', description: 'PDF' });
+			if (res) toast.success(res === 'downloaded' ? t().file.downloaded(name) : t().file.savedToDisk(res.name));
+		} catch (e) {
+			console.error(e);
+			toast.error(t().file.exportFailed, { detail: String((e as Error)?.message ?? e) });
+		} finally {
+			exportSlide = null;
+			exporting = false;
+		}
+	}
+
 	async function exportNotes() {
 		if (!deck || !meta) return;
 		const name = fileName(meta.title, '.txt');
@@ -361,6 +390,7 @@
 						<p class="px-3 pt-1 pb-0.5 text-xs text-faint">{t().doc.exportAs}</p>
 						<button class="menu-item" onclick={() => (close(), exportPptx())}><Icon name="download" size={16} />{t().slides.fmtPptx}</button>
 						<button class="menu-item" onclick={() => (close(), printPdf())}><Icon name="print" size={16} />{t().slides.fmtPdf}</button>
+						<button class="menu-item" disabled={exporting} onclick={() => (close(), exportPdfFile())}><Icon name="pdf" size={16} />{t().file.pdfDownload}</button>
 						<button class="menu-item" disabled={exporting} onclick={() => (close(), exportPng(false))}><Icon name="image" size={16} />{t().slides.exportPng}</button>
 						<button class="menu-item" disabled={exporting} onclick={() => (close(), exportPng(true))}><Icon name="image" size={16} />{t().slides.exportAllPng}</button>
 						<button class="menu-item" onclick={() => (close(), exportNotes())}><Icon name="download" size={16} />{t().slides.exportNotes}</button>

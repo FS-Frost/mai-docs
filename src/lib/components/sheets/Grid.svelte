@@ -15,14 +15,15 @@
 	import type { Display } from '../../sheets/book.svelte.ts';
 	import { editText } from '../../sheets/input.ts';
 	import { nowText } from '../../sheets/actions.ts';
-	import { formulaRefs } from '../../sheets/formula/refs.ts';
-	import { FUNCTION_NAMES, isKnownFunction } from '../../sheets/formula/functions.ts';
-	import { fnCanonical, fnNameFor } from '../../sheets/formula/locale.ts';
+	import { highlightFormula } from '../../sheets/formula/highlight.ts';
+	import { FUNCTION_NAMES } from '../../sheets/formula/functions.ts';
+	import { fnNameFor } from '../../sheets/formula/locale.ts';
+	import FormulaAssist from './FormulaAssist.svelte';
+	import FormulaText from './FormulaText.svelte';
 	import { toggleAbsolute } from '../../sheets/formula/absolute.ts';
 	import { CHIP_COLORS, checkboxToggle, isChecked, validationAt } from '../../sheets/validation.ts';
 	import { describeRule } from '../../sheets/validation-text.ts';
 	import ContextMenu, { type MenuAt } from '../ContextMenu.svelte';
-	import { callAt, signature, signatureParts } from '../../sheets/formula/signatures.ts';
 	import { Axis } from '../../sheets/layout.ts';
 	import { DEFAULT_COL_W, DEFAULT_ROW_H, sheetByName, type CellStyle } from '../../sheets/model.ts';
 	import { ZOOM_STEPS, type SheetView } from '../../sheets/view.svelte.ts';
@@ -375,15 +376,19 @@
 	const primaryRect = $derived(selRects[selRects.length - 1]);
 	const multi = $derived(view.ranges.length > 1 || view.primary.r1 !== view.primary.r2 || view.primary.c1 !== view.primary.c2);
 
-	const REF_COLORS = ['#3b82f6', '#e8590c', '#2f9e44', '#ae3ec9', '#f59f00', '#0c8599', '#e03131'];
+	// References of the formula being typed, outlined in the same colors as in its text (FormulaText).
 	const refRects = $derived.by(() => {
 		const e = view.edit;
-		if (!e || !e.text.startsWith('=') || e.sheetId !== sheet.id) return [];
-		return formulaRefs(e.text.slice(1))
-			.map((g, i) => ({ g, color: REF_COLORS[i % REF_COLORS.length] }))
-			.filter(({ g }) => !g.sheet || sheetByName(book.wb, g.sheet)?.id === sheet.id)
-			.map(({ g, color }) => ({ ...rectOf(g), color }));
+		if (!e || !e.text.startsWith('=')) return [];
+		const editSheet = book.sheet(e.sheetId);
+		const seen = new Set<string>();
+		return highlightFormula(e.text)
+			.refs.filter((r) => !seen.has(r.key) && (seen.add(r.key), true))
+			.filter((r) => (r.sheet ? sheetByName(book.wb, r.sheet)?.id === sheet.id : editSheet?.id === sheet.id))
+			.map((r) => ({ ...rectOf(book.clampRanges(sheet, [r.range])[0] ?? r.range), color: r.color }));
 	});
+	/** The cell editor draws its formula colored (text layer under the transparent textarea). */
+	const colorEdit = $derived(!!view.edit && view.edit.from === 'cell' && view.edit.text.startsWith('='));
 
 	let fillTarget = $state<Range | null>(null);
 	const fillRect = $derived(fillTarget ? rectOf(fillTarget) : null);
@@ -533,34 +538,19 @@
 	const fnNames = $derived(i18n.locale === 'es' ? [...new Set(FUNCTION_NAMES.map((n) => fnNameFor(n, 'es')))].sort() : FUNCTION_NAMES);
 	const argSep = $derived(i18n.locale === 'es' ? ';' : ',');
 
-	// Function name autocomplete while typing "=SU".
-	const fnQuery = $derived.by(() => {
-		const e = view.edit;
-		if (!e || !e.text.startsWith('=')) return null;
-		const m = /([A-Za-zÀ-ɏ][A-Za-z0-9.À-ɏ]*)$/.exec(e.text);
-		if (!m || m[1].length < 1) return null;
-		const before = e.text.slice(0, e.text.length - m[1].length);
-		if (!/[=(,+\-*/^&<>:;\s]$/.test(before)) return null;
-		const q = m[1].toUpperCase();
-		const list = fnNames.filter((n) => n.startsWith(q)).slice(0, 8);
-		return list.length && !(list.length === 1 && list[0] === q) ? { q, list } : null;
-	});
-	let fnIndex = $state(0);
+	// Suggestions and the function help card while typing a formula (FormulaAssist).
 	let caret = $state(0);
-	const sigHint = $derived.by(() => {
-		const e = view.edit;
-		if (!e || !e.text.startsWith('=') || fnQuery) return null;
-		const call = callAt(e.text, e.from === 'cell' ? caret : e.text.length, argSep);
-		if (!call) return null;
-		const sig = signature(fnCanonical(call.name, i18n.locale, isKnownFunction));
-		if (sig === undefined) return { name: call.name, ...signatureParts('', 0) };
-		return { name: call.name, ...signatureParts(sig, call.arg) };
-	});
+	let assist = $state<ReturnType<typeof FormulaAssist>>();
+	const sheetNames = $derived((void book.rev, book.wb.sheets.map((s) => s.name)));
 	const trackCaret = () => sink && (caret = sink.selectionStart ?? 0);
-	$effect(() => {
-		void fnQuery;
-		fnIndex = 0;
-	});
+	function applyAssist(next: { text: string; caret: number }) {
+		const e = view.edit;
+		if (!e || !sink) return;
+		e.text = next.text;
+		sink.value = next.text;
+		sink.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
+	}
 
 	// ---------- Checkboxes and dropdowns (data validation) ----------
 
@@ -600,16 +590,6 @@
 		if (!d) return;
 		book.setInput(sheet.id, d.r, d.c, item);
 		view.focusTick++;
-	}
-
-	function acceptFn(name: string) {
-		const e = view.edit;
-		if (!e || !fnQuery) return;
-		e.text = e.text.slice(0, e.text.length - fnQuery.q.length) + name + '(';
-		if (sink) {
-			sink.value = e.text;
-			sink.setSelectionRange(e.text.length, e.text.length);
-		}
 	}
 
 	// ---------- Hit testing ----------
@@ -967,16 +947,7 @@
 		}
 		if (!editing && objectKey(e)) return;
 		if (editing) {
-			if (fnQuery && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-				e.preventDefault();
-				fnIndex = (fnIndex + (e.key === 'ArrowDown' ? 1 : -1) + fnQuery.list.length) % fnQuery.list.length;
-				return;
-			}
-			if (fnQuery && e.key === 'Tab') {
-				e.preventDefault();
-				acceptFn(fnQuery.list[fnIndex]);
-				return;
-			}
+			if (editing.from === 'cell' && assist?.key(e)) return;
 			if (e.key === 'F4') {
 				// Excel / Sheets: cycle the reference at the caret A1 → $A$1 → A$1 → $A1.
 				e.preventDefault();
@@ -1383,11 +1354,18 @@
 					<div class="pointer-events-none absolute bg-sel" style={live.axis === 'col' ? `left:${screenX(live.index, cols.offset(live.index + 1)) - 1}px;top:0;width:2px;height:${vh}px` : `top:${screenY(live.index, rows.offset(live.index + 1)) - 1}px;left:0;height:2px;width:${vw}px`}></div>
 				{/if}
 
-				<!-- Editor / input sink -->
+				<!-- Editor / input sink. A formula is drawn colored by FormulaText underneath (same box, transparent text). -->
+				{#if colorEdit}
+					<FormulaText
+						text={view.edit?.text ?? ''}
+						class="pointer-events-none absolute z-20 overflow-hidden border-2 border-transparent bg-surface px-1 text-[10pt] leading-tight whitespace-pre text-fg"
+						style="left:{editRect.x - 1}px;top:{editRect.y - 1}px;min-width:{editRect.w + 1}px;min-height:{editRect.h + 1}px;{editSize.replace('field-sizing:content;', '')}max-width:{Math.max(editRect.w + 1, vw - editRect.x - 4)}px;{editStyle}"
+					/>
+				{/if}
 				<textarea
 					bind:this={sink}
-					class="absolute z-20 resize-none overflow-hidden border-2 border-sel bg-surface px-1 text-[10pt] leading-tight whitespace-pre text-fg outline-none {view.edit && view.edit.from === 'cell' ? '' : 'pointer-events-none opacity-0'}"
-					style="left:{editRect.x - 1}px;top:{editRect.y - 1}px;min-width:{editRect.w + 1}px;min-height:{editRect.h + 1}px;{view.edit ? `${editSize}max-width:${Math.max(editRect.w + 1, vw - editRect.x - 4)}px;` : 'width:2px;height:2px;'}{editStyle}"
+					class="absolute z-20 resize-none overflow-hidden border-2 border-sel px-1 text-[10pt] leading-tight whitespace-pre outline-none {colorEdit ? 'bg-transparent text-transparent caret-fg' : 'bg-surface text-fg'} {view.edit && view.edit.from === 'cell' ? '' : 'pointer-events-none opacity-0'}"
+					style="left:{editRect.x - 1}px;top:{editRect.y - 1}px;min-width:{editRect.w + 1}px;min-height:{editRect.h + 1}px;{view.edit ? `${editSize}max-width:${Math.max(editRect.w + 1, vw - editRect.x - 4)}px;` : 'width:2px;height:2px;'}{colorEdit ? editStyle.replace(/background:[^;]*;?/, '').replace(/(^|;)color:[^;]*/, '$1') : editStyle}"
 					spellcheck="false"
 					autocomplete="off"
 					autocapitalize="off"
@@ -1406,28 +1384,8 @@
 					oncut={(e) => onCopy(e, true)}
 					onpaste={onPaste}
 				></textarea>
-				{#if sigHint && view.edit}
-					<div class="pointer-events-none absolute z-30 max-w-[min(32rem,90vw)] rounded-md border border-line bg-surface px-2 py-1 font-mono text-xs text-muted shadow-lg" style="left:{editRect.x}px;top:{editRect.y + editRect.h + 2}px" role="status">
-						<span class="font-semibold text-fg">{sigHint.name}</span>(
-						{#each sigHint.parts as part, i (i)}
-							<span class={i === sigHint.current ? 'font-semibold text-accent' : ''}>{part}</span>{i < sigHint.parts.length - 1 ? `${argSep} ` : ''}
-						{/each})
-					</div>
-				{/if}
-				{#if fnQuery && view.edit?.from === 'cell'}
-					<div data-fn-list class="menu absolute z-30 !min-w-36 py-0.5 text-xs" style="left:{editRect.x}px;top:{editRect.y + editRect.h + 2}px" role="listbox">
-						{#each fnQuery.list as name, i (name)}
-							<button
-								class="menu-item !py-1 font-mono !text-xs {i === fnIndex ? 'bg-accent-soft text-accent' : ''}"
-								role="option"
-								aria-selected={i === fnIndex}
-								onpointerdown={(e) => {
-									e.preventDefault();
-									acceptFn(name);
-								}}>{name}</button
-							>
-						{/each}
-					</div>
+				{#if colorEdit && view.edit}
+					<FormulaAssist bind:this={assist} text={view.edit.text} {caret} sheets={sheetNames} {fnNames} style="left:{editRect.x}px;top:{editRect.y + editRect.h + 2}px" onapply={applyAssist} />
 				{/if}
 			</div>
 		</div>

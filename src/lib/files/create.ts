@@ -19,7 +19,7 @@ export async function newPresentation(folderId?: string) {
 }
 
 /** App route of a library file. */
-export const fileRoute = (kind: 'doc' | 'sheet' | 'slides', id: string) => (kind === 'doc' ? `/docs/${id}` : kind === 'sheet' ? `/sheets/${id}` : `/slides/${id}`);
+export const fileRoute = (kind: 'doc' | 'sheet' | 'slides' | 'pdf', id: string) => (kind === 'doc' ? `/docs/${id}` : kind === 'sheet' ? `/sheets/${id}` : kind === 'pdf' ? `/pdf/${id}` : `/slides/${id}`);
 
 /** New empty file, optionally inside a library folder. */
 export const newOfKind = (kind: 'doc' | 'sheet' | 'slides', folderId?: string) => (kind === 'doc' ? newDocument(folderId) : kind === 'sheet' ? newSpreadsheet(folderId) : newPresentation(folderId));

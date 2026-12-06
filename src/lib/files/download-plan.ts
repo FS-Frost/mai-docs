@@ -4,7 +4,7 @@
 import type { FileMeta, Folder, Kind } from '../storage/db.ts';
 import { fileVisible, folderMap, folderVisible, parentOf } from '../storage/tree.ts';
 
-export const OFFICE_EXT: Record<Kind, string> = { doc: '.docx', sheet: '.xlsx', slides: '.pptx' };
+export const OFFICE_EXT: Record<Kind, string> = { doc: '.docx', sheet: '.xlsx', slides: '.pptx', pdf: '.pdf' };
 
 export type DownloadPlan =
 	| { type: 'file'; id: string; name: string }

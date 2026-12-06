@@ -22,6 +22,7 @@
 	--color-doc: var(--c-doc);
 	--color-sheet: var(--c-sheet);
 	--color-slides: var(--c-slides);
+	--color-pdf: var(--c-pdf);
 	--color-grid: var(--c-grid);
 	--color-grid-head: var(--c-grid-head);
 	--color-grid-head-active: var(--c-grid-head-active);
@@ -49,6 +50,7 @@
 	--c-doc: #2f6fde;
 	--c-sheet: #1b8a4b;
 	--c-slides: #d9480f;
+	--c-pdf: #b02a5b;
 	--c-grid: #e1e3e8;
 	--c-grid-head: #f3f4f7;
 	--c-grid-head-active: #dbe3fb;
@@ -74,6 +76,7 @@
 	--c-doc: #6c9cf0;
 	--c-sheet: #4cbf7c;
 	--c-slides: #f08c4a;
+	--c-pdf: #ec6f9b;
 	--c-grid: #30343d;
 	--c-grid-head: #22252c;
 	--c-grid-head-active: #2c3657;

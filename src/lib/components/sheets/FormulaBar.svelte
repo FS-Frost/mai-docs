@@ -3,12 +3,31 @@
 	import { t } from '../../i18n/index.svelte.ts';
 	import Icon from '../Icon.svelte';
 	import { toggleAbsolute } from '../../sheets/formula/absolute.ts';
+	import { FUNCTION_NAMES } from '../../sheets/formula/functions.ts';
+	import FormulaAssist from './FormulaAssist.svelte';
+	import FormulaText from './FormulaText.svelte';
 
 	let { view, readonly = false }: { view: SheetView; readonly?: boolean } = $props();
 
 	let nameDraft = $state('');
 	let nameFocus = $state(false);
 	let input = $state<HTMLTextAreaElement>();
+	let caret = $state(0);
+	let focused = $state(false);
+	let scrollTop = $state(0);
+	let assist = $state<ReturnType<typeof FormulaAssist>>();
+	const trackCaret = () => input && (caret = input.selectionStart ?? 0);
+	const sheetNames = $derived((void view.book.rev, view.book.wb.sheets.map((s) => s.name)));
+	/** Colored text and typing help while a formula is being edited here. */
+	const formula = $derived(!!view.edit && view.edit.from === 'bar' && view.edit.text.startsWith('='));
+
+	function applyAssist(next: { text: string; caret: number }) {
+		if (!view.edit || !input) return;
+		view.edit.text = next.text;
+		input.value = next.text;
+		input.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
+	}
 
 	const shown = $derived.by(() => {
 		void view.book.rev;
@@ -38,6 +57,7 @@
 
 	function onKey(e: KeyboardEvent) {
 		if (e.isComposing) return;
+		if (formula && assist?.key(e)) return;
 		if (e.key === 'F4' && input) {
 			// Excel / Sheets: cycle the reference at the caret A1 → $A$1 → A$1 → $A1.
 			e.preventDefault();
@@ -108,19 +128,32 @@
 		}}
 	/>
 	<span class="grid w-7 shrink-0 place-items-center text-faint" aria-hidden="true"><Icon name="fx" size={16} /></span>
-	<textarea
-		bind:this={input}
-		class="input min-h-7 flex-1 resize-none !py-0.5 font-mono text-[13px] leading-5"
-		rows="1"
-		value={shown}
-		aria-label={t().sheet.formulaBar}
-		spellcheck="false"
-		readonly={readonly}
-		oninput={onInput}
-		onkeydown={onKey}
-		onfocus={() => {
-			if (view.edit) view.edit.from = 'bar';
-		}}
-	></textarea>
+	<div class="relative min-w-0 flex-1">
+		{#if formula}
+			<FormulaText text={shown} class="input pointer-events-none absolute inset-0 overflow-hidden !border-transparent !bg-surface !py-0.5 font-mono text-[13px] leading-5 break-words whitespace-pre-wrap" style="padding-top:calc(0.125rem - {scrollTop}px)" />
+		{/if}
+		<textarea
+			bind:this={input}
+			class="input relative block min-h-7 w-full resize-none !py-0.5 font-mono text-[13px] leading-5 {formula ? '!bg-transparent text-transparent caret-fg' : ''}"
+			rows="1"
+			value={shown}
+			aria-label={t().sheet.formulaBar}
+			spellcheck="false"
+			readonly={readonly}
+			oninput={(e) => (onInput(e), trackCaret())}
+			onkeydown={onKey}
+			onkeyup={trackCaret}
+			onclick={trackCaret}
+			onscroll={(e) => (scrollTop = (e.currentTarget as HTMLTextAreaElement).scrollTop)}
+			onfocus={() => {
+				focused = true;
+				if (view.edit) view.edit.from = 'bar';
+			}}
+			onblur={() => (focused = false)}
+		></textarea>
+		{#if formula && focused && view.edit}
+			<FormulaAssist bind:this={assist} text={view.edit.text} {caret} sheets={sheetNames} fnNames={FUNCTION_NAMES} style="left:0;top:calc(100% + 4px)" onapply={applyAssist} />
+		{/if}
+	</div>
 	{#if parseError}<span class="shrink-0 px-2 text-xs text-bad" role="status">{t().sheet.parseError}</span>{/if}
 </div>

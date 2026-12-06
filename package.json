@@ -27,8 +27,7 @@
 		"svelte-check": "^4.7.7",
 		"tailwindcss": "^4.3.4",
 		"typescript": "^6",
-		"vite": "^8.3.4",
-		"xlsx": "0.18.5"
+		"vite": "^8.3.4"
 	},
 	"dependencies": {
 		"@formulajs/formulajs": "^4.6.1",
@@ -46,6 +45,7 @@
 		"@tiptap/markdown": "^3.33.0",
 		"@tiptap/pm": "^3.33.0",
 		"@tiptap/starter-kit": "^3.33.0",
+		"cfb": "^1.2.2",
 		"chart.js": "^4.6.1",
 		"docx": "^9.15.2",
 		"exceljs": "^4.4.0",
@@ -55,6 +55,9 @@
 		"lucide": "1.58.0",
 		"mammoth": "^1.13.0",
 		"numfmt": "^4.1.2",
-		"papaparse": "^5.7.0"
+		"papaparse": "^5.7.0",
+		"pdf-lib": "^1.17.1",
+		"pdfjs-dist": "^6.5.438",
+		"xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
 	}
 }

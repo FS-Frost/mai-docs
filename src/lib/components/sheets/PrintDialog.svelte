@@ -4,7 +4,7 @@
 	import { i18n, t } from '../../i18n/index.svelte.ts';
 	import type { PaperSize, PrintOptions } from '../../sheets/print.ts';
 
-	let { hasSelection, onprint, onclose }: { hasSelection: boolean; onprint: (o: PrintOptions) => void; onclose: () => void } = $props();
+	let { hasSelection, onprint, onpdf, onclose }: { hasSelection: boolean; onprint: (o: PrintOptions) => void; onpdf?: (o: PrintOptions) => void; onclose: () => void } = $props();
 
 	let o = $state<PrintOptions>({ scope: 'sheet', paper: i18n.locale === 'es' ? 'A4' : 'Letter', landscape: false, fit: 'width', gridlines: false, repeatFrozen: true, margins: 'normal' });
 	const PAPERS: PaperSize[] = ['A4', 'Letter', 'Legal'];
@@ -66,6 +66,7 @@
 			<p class="text-xs text-muted">{t().print.hint}</p>
 			<div class="flex justify-end gap-2 pt-1">
 				<button type="button" class="btn" onclick={onclose}>{t().common.cancel}</button>
+				{#if onpdf}<button type="button" class="btn" onclick={() => onpdf($state.snapshot(o) as PrintOptions)}>{t().file.pdfDownload}</button>{/if}
 				<button type="submit" class="btn btn-primary">{t().print.print}</button>
 			</div>
 		</form>

@@ -96,6 +96,31 @@ ${body}
 	}
 }
 
+/** Real PDF of the document (own layout, selectable text). `replaced` = characters the PDF fonts can't show. */
+export async function docPdf(editor: Editor, page: PageSetup, title: string): Promise<{ blob: Blob; replaced: boolean }> {
+	const { docToPdf } = await import('../../pdf/write-doc.ts');
+	const image = async (src: string) => {
+		const img = await loadDocxImage(src);
+		if (!img) return null;
+		if (img.type === 'png' || img.type === 'jpg') return { data: img.data, type: img.type, width: img.width, height: img.height };
+		// GIF/BMP: pdf-lib embeds PNG and JPEG only.
+		const bmp = await createImageBitmap(new Blob([img.data as BlobPart]));
+		const canvas = document.createElement('canvas');
+		canvas.width = bmp.width;
+		canvas.height = bmp.height;
+		canvas.getContext('2d')!.drawImage(bmp, 0, 0);
+		const png = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+		return png ? { data: new Uint8Array(await png.arrayBuffer()), type: 'png' as const, width: bmp.width, height: bmp.height } : null;
+	};
+	const chart = async (a: Record<string, unknown>) => {
+		const c = await chartImage(a);
+		return c ? { data: c.data, type: 'png' as const, width: c.width, height: c.height } : null;
+	};
+	const flat = expandStructure(editor.getJSON(), { notes: t().doc.notesHeading });
+	const { bytes, replaced } = await docToPdf(flat, page, { image, chart }, title);
+	return { blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), replaced };
+}
+
 /** Applies the document's page setup to printing (@page) and opens the print dialog. */
 export function printDoc(page: PageSetup) {
 	const d = pageDims(page);

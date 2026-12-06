@@ -2,7 +2,7 @@
 // document images in `blobs`, File System Access handles in `handles` (Chromium only), library folders in `folders` (v2).
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
-export type Kind = 'doc' | 'sheet' | 'slides';
+export type Kind = 'doc' | 'sheet' | 'slides' | 'pdf';
 
 export type FileMeta = {
 	id: string;

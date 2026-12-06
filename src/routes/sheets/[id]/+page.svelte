@@ -177,6 +177,26 @@
 	let printJob = $state.raw<{ options: PrintOptions; targets: { sheet: SheetModel; range?: CellRange }[] } | null>(null);
 
 	/** Renders the print tables, sets @page (paper, orientation, margins) and opens the browser's print dialog. */
+	/** Real PDF (selectable text) with the print dialog's options. */
+	async function downloadPdf(o: PrintOptions) {
+		printOpen = false;
+		const v = view;
+		if (!v || !meta) return;
+		v.commit();
+		const targets = o.scope === 'workbook' ? v.book.wb.sheets.map((sheet) => ({ sheet })) : o.scope === 'selection' ? [{ sheet: v.sheet, range: v.book.clampRanges(v.sheet, [v.primary])[0] }] : [{ sheet: v.sheet }];
+		try {
+			const { sheetsToPdf } = await import('#lib/pdf/write-sheet.ts');
+			const { bytes, replaced } = await sheetsToPdf(targets, o, (s, r, c) => v.book.display(s, r, c), meta.title);
+			const name = fileName(meta.title, '.pdf');
+			const res = await saveAs(new Blob([bytes as BlobPart], { type: 'application/pdf' }), { name, mime: 'application/pdf', ext: '.pdf', description: 'PDF' });
+			if (res) toast.success(res === 'downloaded' ? t().file.downloaded(name) : t().file.savedToDisk(res.name));
+			if (replaced) toast.warn(t().file.pdfReplaced);
+		} catch (e) {
+			console.error(e);
+			toast.error(t().file.exportFailed, { detail: String((e as Error)?.message ?? e) });
+		}
+	}
+
 	async function print(o: PrintOptions) {
 		printOpen = false;
 		const v = view;
@@ -426,7 +446,7 @@
 
 {#if printOpen && view}
 	{@const g = view.primary}
-	<PrintDialog hasSelection={g.r1 !== g.r2 || g.c1 !== g.c2} onprint={print} onclose={() => ((printOpen = false), view && view.focusTick++)} />
+	<PrintDialog hasSelection={g.r1 !== g.r2 || g.c1 !== g.c2} onprint={print} onpdf={downloadPdf} onclose={() => ((printOpen = false), view && view.focusTick++)} />
 {/if}
 
 {#if printJob && view}

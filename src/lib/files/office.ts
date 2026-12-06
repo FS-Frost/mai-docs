@@ -4,6 +4,7 @@
 import type { DocContent } from '../docs/model.ts';
 import type { WorkbookContent } from '../sheets/model.ts';
 import type { IconEl, SlidesContent } from '../slides/model.ts';
+import type { PdfContent } from '../pdf/model.ts';
 import { i18n } from '../i18n/index.svelte.ts';
 import { getBlob } from '../storage/blobs.ts';
 import type { FileMeta } from '../storage/db.ts';
@@ -13,7 +14,8 @@ import { officeImage } from './images.ts';
 export const OFFICE_MIME = {
 	doc: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 	sheet: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-	slides: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+	slides: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+	pdf: 'application/pdf'
 } as const;
 
 /** Stored image blob → { data, extension } for the xlsx/pptx writers. */
@@ -52,6 +54,10 @@ export async function exportOffice(meta: FileMeta): Promise<Uint8Array> {
 		const c = content as DocContent;
 		const [{ buildDocx, docxBytes }, { loadDocxImage }, { chartImage }] = await Promise.all([import('../docs/io/docx-export.ts'), import('../docs/io/images.ts'), import('../docs/io/export.ts')]);
 		return new Uint8Array(await docxBytes(await buildDocx(c.doc, c.page, loadDocxImage, meta.title, chartImage)));
+	}
+	if (meta.kind === 'pdf') {
+		const [{ mergePdf }, { fillForms }] = await Promise.all([import('../pdf/export.ts'), import('../pdf/pdfjs.ts')]);
+		return mergePdf(content as PdfContent, loadBlobBytes, fillForms);
 	}
 	if (meta.kind === 'sheet') {
 		const [{ Book }, { writeXlsx }] = await Promise.all([import('../sheets/book.svelte.ts'), import('../sheets/io/xlsx.ts')]);

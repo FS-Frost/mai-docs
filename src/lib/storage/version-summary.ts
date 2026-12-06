@@ -13,7 +13,7 @@ function docText(node: Json, out: string[], max: number) {
 }
 const collect = (n: Json): string => (n.text ?? '') + (n.content ?? []).map(collect).join(n.type === 'paragraph' ? '' : ' ');
 
-export function versionSummary(kind: 'doc' | 'sheet' | 'slides', content: unknown, max = 40): string[] {
+export function versionSummary(kind: 'doc' | 'sheet' | 'slides' | 'pdf', content: unknown, max = 40): string[] {
 	const c = content as Record<string, unknown> | undefined;
 	if (!c) return [];
 	if (kind === 'doc') {
@@ -32,6 +32,14 @@ export function versionSummary(kind: 'doc' | 'sheet' | 'slides', content: unknow
 			}
 		}
 		return out.slice(0, max);
+	}
+	if (kind === 'pdf') {
+		// Annotations per page, with the text of notes and highlights.
+		const annots = (c.annots as { page: number; kind: string; text?: string }[]) ?? [];
+		const fields = Object.keys((c.fields as object) ?? {}).length;
+		const out = annots.slice(0, max).map((a) => `p. ${a.page} · ${a.kind}${a.text ? `: ${a.text.slice(0, 120)}` : ''}`);
+		if (fields) out.push(`▸ ${fields} ✎`);
+		return out;
 	}
 	const slides = (c.slides as { elements: { kind: string; text?: Json; ph?: string }[] }[]) ?? [];
 	return slides.slice(0, max).map((s, i) => {

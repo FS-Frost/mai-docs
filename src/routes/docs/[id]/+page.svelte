@@ -23,7 +23,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Menu from '#lib/components/Menu.svelte';
 	import { createDocEditor } from '#lib/docs/editor.ts';
-	import { exportDoc, FORMATS, printDoc, type DocFormat } from '#lib/docs/io/export.ts';
+	import { docPdf, exportDoc, FORMATS, printDoc, type DocFormat } from '#lib/docs/io/export.ts';
 	import { pageDims, type DocContent, type PageSetup } from '#lib/docs/model.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { createAutosave } from '#lib/storage/autosave.svelte.ts';
@@ -181,6 +181,20 @@
 		}
 	}
 
+	async function exportPdf() {
+		if (!editor || !pageSetup || !meta) return;
+		try {
+			const { blob, replaced } = await docPdf(editor, pageSetup, meta.title);
+			const name = fileName(meta.title, '.pdf');
+			const res = await saveAs(blob, { name, mime: 'application/pdf', ext: '.pdf', description: 'PDF' });
+			if (res) toast.success(res === 'downloaded' ? t().file.downloaded(name) : t().file.savedToDisk(res.name));
+			if (replaced) toast.warn(t().file.pdfReplaced);
+		} catch (e) {
+			console.error(e);
+			toast.error(t().file.exportFailed, { detail: String((e as Error)?.message ?? e) });
+		}
+	}
+
 	/** Ctrl+S: write back to the .docx it came from (or was saved as); otherwise Save As .docx. */
 	async function save() {
 		if (!editor || !pageSetup || !meta) return;
@@ -320,6 +334,7 @@
 						<button class="menu-item" onclick={() => (close(), exportAs('md'))}><Icon name="download" size={16} />{t().doc.fmtMd}</button>
 						<button class="menu-item" onclick={() => (close(), exportAs('html'))}><Icon name="download" size={16} />{t().doc.fmtHtml}</button>
 						<button class="menu-item" onclick={() => (close(), exportAs('txt'))}><Icon name="download" size={16} />{t().doc.fmtTxt}</button>
+						<button class="menu-item" onclick={() => (close(), exportPdf())}><Icon name="pdf" size={16} />{t().file.pdfDownload}</button>
 						<div class="my-1 border-t border-line"></div>
 						<button class="menu-item" onclick={() => (close(), pageSetup && printDoc(pageSetup))}><Icon name="print" size={16} />{t().file.print}</button>
 						<button class="menu-item" disabled={readonly} onclick={() => (close(), (setupOpen = true))}><Icon name="page" size={16} />{t().doc.pageSetup}</button>

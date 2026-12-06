@@ -17,7 +17,7 @@
 		actions
 	}: {
 		title: string;
-		kind: 'doc' | 'sheet' | 'slides';
+		kind: 'doc' | 'sheet' | 'slides' | 'pdf';
 		status: SaveStatus;
 		readonly?: boolean;
 		onrename: (t: string) => void;
@@ -46,7 +46,7 @@
 <header class="no-print border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
 	<div class="flex h-12 items-center gap-2 px-2 sm:px-3">
 		<a href={withBase('/')} class="tb" title={t().file.backToLibrary} aria-label={t().file.backToLibrary}><Icon name="back" /></a>
-		<span class="grid size-8 shrink-0 place-items-center rounded-md {kind === 'doc' ? 'bg-doc/12 text-doc' : kind === 'sheet' ? 'bg-sheet/12 text-sheet' : 'bg-slides/12 text-slides'}">
+		<span class="grid size-8 shrink-0 place-items-center rounded-md {kind === 'doc' ? 'bg-doc/12 text-doc' : kind === 'sheet' ? 'bg-sheet/12 text-sheet' : kind === 'pdf' ? 'bg-pdf/12 text-pdf' : 'bg-slides/12 text-slides'}">
 			<Icon name={kind} size={18} />
 		</span>
 		<input

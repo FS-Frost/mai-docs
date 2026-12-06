@@ -10,6 +10,7 @@
 	import Menu from '#lib/components/Menu.svelte';
 	import MoveDialog from '#lib/components/library/MoveDialog.svelte';
 	import SlidesThumb from '#lib/components/library/SlidesThumb.svelte';
+	import PdfThumb from '#lib/components/library/PdfThumb.svelte';
 	import { ago, formatBytes, t } from '#lib/i18n/index.svelte.ts';
 	import { goto } from '#lib/client/nav.ts';
 	import { withBase } from '#lib/client/base.ts';
@@ -39,7 +40,7 @@
 	import { fileRoute, newFromTemplate, newOfKind } from '#lib/files/create.ts';
 	import TemplateDialog from '#lib/components/library/TemplateDialog.svelte';
 
-	type Tab = 'all' | 'doc' | 'sheet' | 'slides' | 'trash';
+	type Tab = 'all' | 'doc' | 'sheet' | 'slides' | 'pdf' | 'trash';
 	type Sort = 'updated' | 'title' | 'created' | 'size' | 'kind';
 	type View = 'list' | 'grid';
 	type Item = { key: string; name: string; updated: number; created: number; size: number; path: string } & ({ type: 'folder'; folder: Folder; count: number } | { type: 'file'; file: FileMeta });
@@ -167,7 +168,7 @@
 	});
 
 	const kindLabel = (i: Item) => (i.type === 'folder' ? t().library.folder : t().kind[i.file.kind]);
-	const KIND_CLASS = { doc: 'bg-doc/12 text-doc', sheet: 'bg-sheet/12 text-sheet', slides: 'bg-slides/12 text-slides' } as const;
+	const KIND_CLASS = { doc: 'bg-doc/12 text-doc', sheet: 'bg-sheet/12 text-sheet', slides: 'bg-slides/12 text-slides', pdf: 'bg-pdf/12 text-pdf' } as const;
 	const iconOf = (i: Item) => (i.type === 'folder' ? 'folder' : i.file.kind);
 	const tintOf = (i: Item) => (i.type === 'folder' ? 'bg-accent-soft text-accent' : KIND_CLASS[i.file.kind]);
 	const metaOf = (i: Item) => (i.type === 'folder' ? t().library.items(i.count) : formatBytes(i.size));
@@ -490,6 +491,7 @@
 		{ id: 'doc' as Tab, label: t().library.filterDocs },
 		{ id: 'sheet' as Tab, label: t().library.filterSheets },
 		{ id: 'slides' as Tab, label: t().library.filterSlides },
+		{ id: 'pdf' as Tab, label: t().library.filterPdf },
 		{ id: 'trash' as Tab, label: t().library.trash }
 	]);
 
@@ -704,6 +706,8 @@
 						<div class="relative aspect-video border-b border-line bg-surface-2/50">
 							{#if i.type === 'file' && i.file.kind === 'slides'}
 								<SlidesThumb id={i.file.id} rev={i.file.updatedAt} />
+							{:else if i.type === 'file' && i.file.kind === 'pdf'}
+								<PdfThumb id={i.file.id} rev={i.file.updatedAt} />
 							{:else}
 								<span class="absolute inset-0 grid place-items-center"><span class="grid size-14 place-items-center rounded-xl {tintOf(i)}"><Icon name={iconOf(i)} size={30} /></span></span>
 							{/if}

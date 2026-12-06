@@ -9,7 +9,14 @@ export { csvToSheet } from '../sheets/io/csv.ts';
 export { readXlsx } from '../sheets/io/xlsx.ts';
 export { readPptx } from '../slides/io/pptx-read.ts';
 
+export { xlsToXlsx } from '../sheets/io/xls.ts';
+export { readPpt } from '../slides/io/ppt-read.ts';
+
 export async function docFromFile(file: File, ext: string, docId: string): Promise<{ json: JSONContent; lossy: boolean }> {
+	if (ext === '.doc') {
+		const { readDoc } = await import('../docs/io/doc-binary.ts');
+		return { json: readDoc(await file.arrayBuffer()), lossy: true };
+	}
 	if (ext === '.docx') {
 		const { html, lossy } = await docxToHtml(await file.arrayBuffer(), (blob) => putBlob(docId, blob));
 		return { json: generateJSON(html || '<p></p>', schemaExtensions()), lossy };
