@@ -89,6 +89,12 @@ body {
 	height: 100%;
 }
 
+/* Scrolling pages whose content height changes (settings categories): keep the scrollbar's room so the layout
+   does not shift sideways when the scrollbar appears. Not global: editors never scroll the page. */
+html:has([data-stable-gutter]) {
+	scrollbar-gutter: stable;
+}
+
 body {
 	background: var(--c-bg);
 	color: var(--c-fg);

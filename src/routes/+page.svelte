@@ -315,6 +315,8 @@
 
 	async function trash(items: Item[]) {
 		if (!items.length) return;
+		const msg = items.length === 1 ? (items[0].type === 'folder' ? t().library.confirmTrashFolder(items[0].name) : t().library.confirmTrash(items[0].name)) : t().library.confirmTrashN(items.length);
+		if (!(await confirmDialog(msg, { danger: true, confirm: t().library.moveToTrash }))) return;
 		const { files: fl, folders: fs } = split(items);
 		for (const id of fs) await trashFolder(id);
 		for (const id of fl) await trashFile(id);

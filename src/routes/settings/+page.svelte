@@ -117,7 +117,7 @@
 
 <AppHeader />
 
-<main class="mx-auto max-w-5xl px-4 pt-6 pb-10">
+<main class="mx-auto max-w-5xl px-4 pt-6 pb-10" data-stable-gutter>
 	<h1 class="mb-4 text-xl font-semibold">{t().settings.title}</h1>
 
 	<div class="flex flex-col gap-5 md:flex-row md:gap-8">
