@@ -130,6 +130,49 @@ body {
 	}
 }
 
+/* Themed checkboxes: native ones render differently per browser/OS (a solid dark box on hover in some). Not inside the paper. */
+@layer base {
+	input[type='checkbox']:not(.paper *) {
+		appearance: none;
+		display: inline-grid;
+		place-content: center;
+		flex-shrink: 0;
+		width: 1rem;
+		height: 1rem;
+		margin: 0;
+		border: 1.5px solid var(--c-muted);
+		border-radius: 4px;
+		background: var(--c-surface);
+		cursor: pointer;
+		transition:
+			background-color 0.12s,
+			border-color 0.12s;
+	}
+	input[type='checkbox']:not(.paper *):hover:not(:disabled) {
+		border-color: var(--c-accent);
+	}
+	input[type='checkbox']:not(.paper *)::before {
+		content: '';
+		width: 0.625rem;
+		height: 0.625rem;
+		background: #fff;
+		clip-path: polygon(14% 44%, 0 59%, 40% 96%, 100% 22%, 86% 8%, 39% 66%);
+		transform: scale(0);
+		transition: transform 0.1s;
+	}
+	input[type='checkbox']:not(.paper *):checked {
+		border-color: var(--c-accent);
+		background: var(--c-accent);
+	}
+	input[type='checkbox']:not(.paper *):checked::before {
+		transform: scale(1);
+	}
+	input[type='checkbox']:not(.paper *):disabled {
+		cursor: default;
+		opacity: 0.5;
+	}
+}
+
 :focus-visible {
 	outline: 2px solid var(--c-accent);
 	outline-offset: 1px;

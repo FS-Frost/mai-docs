@@ -68,5 +68,15 @@ export function giveConsent() {
 	}
 }
 
+/** The assistant asks again before the next question. */
+export function revokeConsent() {
+	ai.consent = false;
+	try {
+		localStorage.removeItem(CONSENT);
+	} catch {
+		/* ignore */
+	}
+}
+
 /** Masked key for display (first 4 + last 4). */
 export const maskKey = (k: string) => (k.length > 10 ? `${k.slice(0, 4)}…${k.slice(-4)}` : k ? '••••' : '');

@@ -10,6 +10,17 @@
 		[`${mod}+P`, k.print],
 		[`${mod}+Z / ${mod}+Y`, k.undoRedo]
 	]);
+	const library = $derived([
+		['Enter / Space / ← ↑ → ↓', k.libOpen],
+		[`${mod}+A`, k.libSelectAll],
+		[t().library.keyDelete, k.libTrash],
+		[`Shift+${t().library.keyDelete}`, k.libDeleteForever],
+		[`${mod}+C / ${mod}+X → ${mod}+V`, k.libCopy],
+		['F2', k.libRename],
+		['Alt+A / Shift+F10', k.libMenu],
+		['Backspace', k.libUp],
+		['Esc', k.libEsc]
+	]);
 	const docs = $derived([
 		[`${mod}+B / I / U`, k.bold],
 		[`${mod}+Alt+1–3 / ${mod}+Alt+0`, k.heading],
@@ -53,7 +64,7 @@
 <main class="mx-auto max-w-3xl space-y-5 px-4 pt-6 pb-10">
 	<h1 class="text-xl font-semibold">{t().help.title}</h1>
 	<p class="text-sm text-muted">{t().help.storageText}</p>
-	{#each [{ title: t().help.general, rows: general }, { title: t().help.docs, rows: docs }, { title: t().help.sheets, rows: sheets }] as sec (sec.title)}
+	{#each [{ title: t().help.general, rows: general }, { title: t().help.library, rows: library }, { title: t().help.docs, rows: docs }, { title: t().help.sheets, rows: sheets }] as sec (sec.title)}
 		<section class="rounded-xl border border-line bg-surface p-4">
 			<h2 class="mb-2 font-medium">{sec.title}</h2>
 			<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">

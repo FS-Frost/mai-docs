@@ -5,6 +5,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import type { FileMeta, Folder } from '../src/lib/storage/db.ts';
 import { fileVisible, flatTree, folderMap, folderVisible, isWithin, pathOf, restoreTarget, subtree, trashRoots, wouldCycle } from '../src/lib/storage/tree.ts';
 import {
+	copyItems,
 	createFile,
 	createFolder,
 	deleteFolderForever,
@@ -103,6 +104,64 @@ describe('library folders (IndexedDB)', () => {
 		files = await listFiles();
 		expect(files.filter((f) => fileVisible(folderMap(folders), f)).map((f) => f.title).sort()).toEqual(['Doc', 'Top']);
 		expect(files.find((f) => f.id === doc.id)?.folderId).toBe(b.id);
+	});
+
+	const copyOf = (n: string) => `${n} (copy)`;
+
+	test('copy files: "(copy)" only in the same folder; images get new ids', async () => {
+		const a = await createFolder('A');
+		const d = await db();
+		const doc = await createFile('doc', 'Doc', { img: 'mai-blob:b1' });
+		await d.put('blobs', { id: 'b1', docId: doc.id, blob: new Blob(['x']), type: 'image/png' });
+
+		expect(await copyItems({ files: [doc.id], folders: [] }, copyOf, { folder: undefined })).toEqual({ copied: 1, failed: [] });
+		expect(await copyItems({ files: [doc.id], folders: [] }, copyOf, { folder: a.id })).toEqual({ copied: 1, failed: [] });
+		const files = await listFiles();
+		const same = files.find((f) => f.title === 'Doc (copy)')!;
+		const other = files.find((f) => f.folderId === a.id)!;
+		expect(same.folderId).toBeUndefined();
+		expect(other.title).toBe('Doc');
+		const content = (await d.get('contents', other.id)) as { img: string };
+		const blobs = await d.getAllFromIndex('blobs', 'docId', other.id);
+		expect(blobs.length).toBe(1);
+		expect(blobs[0].id).not.toBe('b1');
+		expect(content.img).toBe(`mai-blob:${blobs[0].id}`);
+		expect((await d.get('blobs', 'b1'))?.docId).toBe(doc.id);
+	});
+
+	test('copy a folder with its live subtree, also into itself (snapshot first)', async () => {
+		const a = await createFolder('A');
+		const b = await createFolder('B', a.id);
+		const gone = await createFolder('Gone', a.id);
+		await createFile('doc', 'In B', {}, { folderId: b.id });
+		await createFile('doc', 'In gone', {}, { folderId: gone.id });
+		const trashed = await createFile('doc', 'Trashed', {}, { folderId: a.id });
+		await trashFile(trashed.id);
+		await trashFolder(gone.id);
+
+		// Pasted into its own subfolder B: the copy holds A's contents as they were, once.
+		expect((await copyItems({ files: [], folders: [a.id] }, copyOf, { folder: b.id })).copied).toBe(1);
+		const folders = await listFolders();
+		const files = await listFiles();
+		const copyA = folders.find((f) => f.parentId === b.id)!;
+		expect(copyA.name).toBe('A');
+		const copyB = folders.find((f) => f.parentId === copyA.id)!;
+		expect(copyB.name).toBe('B');
+		expect(folders.filter((f) => f.parentId === copyB.id)).toEqual([]);
+		expect(files.filter((f) => f.folderId === copyB.id).map((f) => f.title)).toEqual(['In B']);
+		expect(folders.length).toBe(5);
+		expect(files.filter((f) => f.title === 'In gone' || f.title === 'Trashed').length).toBe(2);
+	});
+
+	test('duplicate next to the original; items inside a copied folder are not copied twice', async () => {
+		const a = await createFolder('A');
+		const inA = await createFile('doc', 'In A', {}, { folderId: a.id });
+		const res = await copyItems({ files: [inA.id], folders: [a.id] }, copyOf);
+		expect(res.copied).toBe(1);
+		const folders = await listFolders();
+		expect(folders.map((f) => f.name).sort()).toEqual(['A', 'A (copy)']);
+		expect((await listFiles()).filter((f) => f.title === 'In A').length).toBe(2);
+		expect((await listFiles()).some((f) => f.title === 'In A (copy)')).toBe(false);
 	});
 
 	test('restoring a file whose folder is gone puts it in the root', async () => {

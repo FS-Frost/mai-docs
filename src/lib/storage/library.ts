@@ -1,6 +1,6 @@
 // Library CRUD. Every change is announced on BroadcastChannel('mai-library') so other tabs refresh.
 import { db, uid, type FileMeta, type Folder, type Kind } from './db.ts';
-import { folderMap, restoreTarget, subtree, trashRoots, wouldCycle } from './tree.ts';
+import { fileVisible, folderMap, folderVisible, isWithin, parentOf, restoreTarget, subtree, trashRoots, wouldCycle } from './tree.ts';
 import { deleteVersions } from './versions.ts';
 import { deleteChats } from '../ai/chats.ts';
 
@@ -118,24 +118,105 @@ export async function restoreFile(id: string) {
 }
 
 export async function duplicateFile(id: string, title: string) {
+	const meta = await getMeta(id);
+	if (!meta) return;
+	const copy = await copyFile(id, title, meta.folderId);
+	if (copy) notify(copy.id);
+	return copy;
+}
+
+/**
+ * Copies one file (content + its images/media with new ids) into `folderId`, without notifying.
+ * Versions, assistant chats and disk handles are not copied.
+ */
+async function copyFile(id: string, title: string, folderId: string | undefined): Promise<FileMeta | undefined> {
 	const d = await db();
 	const meta = await d.get('files', id);
 	const content = await d.get('contents', id);
 	if (!meta || content === undefined) return;
 	const newId = uid();
-	let copy = content;
-	{
-		// Images belong to a file (doc or sheet): copy them with new ids and rewrite the references (ids are UUIDs).
-		const blobs = await d.getAllFromIndex('blobs', 'docId', id);
-		let json = JSON.stringify(content);
-		for (const b of blobs) {
-			const nb = uid();
-			await d.put('blobs', { ...b, id: nb, docId: newId });
-			json = json.split(b.id).join(nb);
-		}
-		copy = JSON.parse(json);
+	// Images belong to a file: copy them with new ids and rewrite the references (ids are UUIDs).
+	const blobs = await d.getAllFromIndex('blobs', 'docId', id);
+	let json = JSON.stringify(content);
+	for (const b of blobs) {
+		const nb = uid();
+		await d.put('blobs', { ...b, id: nb, docId: newId });
+		json = json.split(b.id).join(nb);
 	}
-	return createFile(meta.kind, title, copy, { size: meta.size, origin: undefined, folderId: meta.folderId }, newId);
+	const now = Date.now();
+	const copy: FileMeta = { id: newId, kind: meta.kind, title, createdAt: now, updatedAt: now, size: meta.size, folderId };
+	const tx = d.transaction(['files', 'contents'], 'readwrite');
+	await Promise.all([tx.objectStore('files').put(copy), tx.objectStore('contents').put(JSON.parse(json), newId), tx.done]);
+	return copy;
+}
+
+/**
+ * Copies files and folders (each folder with its live subtree) into `into.folder`, or next to each original when
+ * `into` is omitted (duplicate). The tree is read once before writing, so a folder pasted inside itself copies
+ * what it held at that moment. Items already inside another copied folder, trashed or missing ones are skipped.
+ * An item that lands in its own folder is renamed with `copyOf`. Returns how many top-level items were copied and the
+ * names of the files that failed.
+ */
+export async function copyItems(
+	items: { files: string[]; folders: string[] },
+	copyOf: (name: string) => string,
+	into?: { folder: string | undefined }
+): Promise<{ copied: number; failed: string[] }> {
+	const [folders, files] = await Promise.all([listFolders(), listFiles()]);
+	const map = folderMap(folders);
+	const live = (f: Folder) => folderVisible(map, f);
+	const picked = new Set(items.folders.filter((id) => map.has(id) && live(map.get(id)!)));
+	// Drop items that already travel inside another picked folder.
+	const insidePicked = (parent: string | undefined, self?: string) => [...picked].some((p) => p !== self && !!parent && isWithin(map, parent, p));
+	const failed: string[] = [];
+	let copied = 0;
+	const d = await db();
+	const target = (parent: string | undefined) => (into ? into.folder : parentOf(map, parent));
+
+	for (const id of picked) {
+		const root = map.get(id)!;
+		if (insidePicked(root.parentId, id)) continue;
+		const dest = target(root.parentId);
+		const now = Date.now();
+		const ids = new Map<string, string>();
+		// Parents first: breadth-first over the live subtree as it is now.
+		const queue: [Folder, string | undefined][] = [[root, dest]];
+		const fileJobs: [FileMeta, string][] = [];
+		while (queue.length) {
+			const [f, parent] = queue.shift()!;
+			const nid = uid();
+			ids.set(f.id, nid);
+			const name = f === root && parentOf(map, f.parentId) === dest ? copyOf(f.name) : f.name;
+			await d.put('folders', { id: nid, name, parentId: parent, createdAt: now, updatedAt: now });
+			for (const c of folders) if (c.parentId === f.id && !c.trashedAt && !ids.has(c.id)) queue.push([c, nid]);
+			for (const m of files) if (m.folderId === f.id && !m.trashedAt) fileJobs.push([m, nid]);
+		}
+		for (const [m, parent] of fileJobs) {
+			try {
+				await copyFile(m.id, m.title, parent);
+			} catch (e) {
+				console.error(e);
+				failed.push(m.title);
+			}
+		}
+		copied++;
+	}
+	for (const id of items.files) {
+		const m = files.find((x) => x.id === id);
+		if (!m || !fileVisible(map, m) || insidePicked(m.folderId)) continue;
+		const dest = target(m.folderId);
+		try {
+			if (await copyFile(m.id, parentOf(map, m.folderId) === dest ? copyOf(m.title) : m.title, dest)) copied++;
+		} catch (e) {
+			console.error(e);
+			failed.push(m.title);
+		}
+	}
+	if (copied) {
+		notify();
+		void askPersist();
+	}
+	return { copied, failed };
 }
 
 export async function deleteForever(id: string) {

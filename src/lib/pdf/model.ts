@@ -10,15 +10,96 @@ type Base = { id: string; page: number; color: string };
 export type PdfAnnot =
 	| (Base & { kind: 'highlight'; quads: Quad[]; text?: string })
 	| (Base & { kind: 'ink'; paths: Pt[][]; width: number })
-	/** Text box: rect in PDF space (x1,y1 bottom-left; x2,y2 top-right), size in pt. */
-	| (Base & { kind: 'note'; x1: number; y1: number; x2: number; y2: number; text: string; size: number })
+	/**
+	 * Note (boxed) or free text: rect in PDF space (x1,y1 bottom-left; x2,y2 top-right), size in pt; rot = how the
+	 * page was turned on screen when it was written (0/90/180/270), so the text reads upright in that view.
+	 */
+	| (Base & { kind: 'note' | 'text'; x1: number; y1: number; x2: number; y2: number; text: string; size: number; rot?: number })
 	/** Signature or stamp picture (PNG blob in the file's blobs). */
 	| (Base & { kind: 'image'; x1: number; y1: number; x2: number; y2: number; blobId: string });
 
 /** Form values as pdf.js keeps them (annotationStorage), by widget annotation id. */
 export type FieldValues = Record<string, { value?: unknown; [k: string]: unknown }>;
 
-export type PdfContent = { v: 1; kind: 'pdf'; blobId: string; pages: number; annots: PdfAnnot[]; fields: FieldValues };
+/** rotation: degrees added to a page's own rotation (multiples of 90), by page number; applied on display and download. */
+export type PdfContent = { v: 1; kind: 'pdf'; blobId: string; pages: number; annots: PdfAnnot[]; fields: FieldValues; rotation?: Record<number, number> };
+
+export const TEXT_SIZES = [10, 12, 14, 18, 24, 32];
+
+/** Rotation after turning page(s) by 90° (all pages when `page` is omitted). */
+export function rotate(r: Record<number, number> | undefined, pages: number, by: 90 | -90, page?: number): Record<number, number> {
+	const out: Record<number, number> = { ...(r ?? {}) };
+	const list = page ? [page] : Array.from({ length: pages }, (_, i) => i + 1);
+	for (const p of list) {
+		const v = ((((out[p] ?? 0) + by) % 360) + 360) % 360;
+		if (v) out[p] = v;
+		else delete out[p];
+	}
+	return out;
+}
+
+/**
+ * Directions of a view turned by `rot` degrees (clockwise) in PDF space: u = view right, v = view down, and the
+ * box corner that is the view's top-left. Used to draw text upright for the view it was written in.
+ */
+export function viewFrame(rot: number, b: { x1: number; y1: number; x2: number; y2: number }) {
+	switch (((rot % 360) + 360) % 360) {
+		case 90:
+			return { u: { x: 0, y: 1 }, v: { x: 1, y: 0 }, tl: { x: b.x1, y: b.y1 }, width: b.y2 - b.y1, height: b.x2 - b.x1 };
+		case 180:
+			return { u: { x: -1, y: 0 }, v: { x: 0, y: 1 }, tl: { x: b.x2, y: b.y1 }, width: b.x2 - b.x1, height: b.y2 - b.y1 };
+		case 270:
+			return { u: { x: 0, y: -1 }, v: { x: -1, y: 0 }, tl: { x: b.x2, y: b.y2 }, width: b.y2 - b.y1, height: b.x2 - b.x1 };
+		default:
+			return { u: { x: 1, y: 0 }, v: { x: 0, y: -1 }, tl: { x: b.x1, y: b.y2 }, width: b.x2 - b.x1, height: b.y2 - b.y1 };
+	}
+}
+
+/** Text items of a page (pdf.js getTextContent) → paragraphs to read aloud, with their box in PDF space. */
+export type TextItem = { str: string; transform: number[]; width: number; height: number; hasEOL?: boolean };
+export type Paragraph = { text: string; box: { x1: number; y1: number; x2: number; y2: number } };
+export function paragraphs(items: TextItem[]): Paragraph[] {
+	type Line = { text: string; x1: number; x2: number; y: number; h: number };
+	const lines: Line[] = [];
+	let cur: Line | null = null;
+	for (const it of items) {
+		if (!it.str && !it.hasEOL) continue;
+		const x = it.transform[4];
+		const y = it.transform[5];
+		const h = Math.abs(it.height || it.transform[3] || 10);
+		if (cur && Math.abs(y - cur.y) <= h * 0.5) {
+			const gap = x - cur.x2;
+			cur.text += (gap > h * 0.2 && !cur.text.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str;
+			cur.x2 = Math.max(cur.x2, x + it.width);
+			cur.x1 = Math.min(cur.x1, x);
+			cur.h = Math.max(cur.h, h);
+		} else if (it.str) {
+			cur = { text: it.str, x1: x, x2: x + it.width, y, h };
+			lines.push(cur);
+		}
+		if (it.hasEOL) cur = null;
+	}
+	const out: Paragraph[] = [];
+	let p: { lines: Line[] } | null = null;
+	for (const ln of lines) {
+		const prev = p?.lines[p.lines.length - 1];
+		// A new paragraph after a gap bigger than ~1.9 lines, when the font size changes (a heading), or when the
+		// previous line ends a sentence and is short.
+		const gap = prev ? prev.y - ln.y : 0;
+		const sizeJump = prev ? Math.max(prev.h, ln.h) / Math.min(prev.h, ln.h) > 1.3 : false;
+		if (!p || !prev || gap > prev.h * 1.9 || gap < 0 || sizeJump || (/[.!?:]$/.test(prev.text.trim()) && prev.x2 - prev.x1 < (p.lines[0].x2 - p.lines[0].x1) * 0.8)) {
+			p = { lines: [] };
+			out.push({ text: '', box: { x1: 0, y1: 0, x2: 0, y2: 0 } });
+		}
+		p.lines.push(ln);
+		const ls = p.lines;
+		out[out.length - 1] = {
+			text: ls.map((l) => l.text.trim()).join(' ').replace(/-\s+(?=\p{Ll})/gu, '').replace(/\s+/g, ' ').trim(),
+			box: { x1: Math.min(...ls.map((l) => l.x1)), y1: Math.min(...ls.map((l) => l.y - l.h * 0.25)), x2: Math.max(...ls.map((l) => l.x2)), y2: Math.max(...ls.map((l) => l.y + l.h)) }
+		};
+	}
+	return out.filter((x) => x.text);
+}
 
 export const HIGHLIGHT_COLORS = ['#ffd43b', '#69db7c', '#74c0fc', '#f783ac', '#ffa94d'];
 export const INK_COLORS = ['#e03131', '#1971c2', '#2f9e44', '#000000'];

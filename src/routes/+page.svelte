@@ -17,10 +17,10 @@
 	import { toast } from '#lib/client/toast.svelte.ts';
 	import { confirmDialog, dialog, promptDialog } from '#lib/client/dialogs.svelte.ts';
 	import {
+		copyItems,
 		createFolder,
 		deleteFolderForever,
 		deleteForever,
-		duplicateFile,
 		emptyTrash,
 		listFiles,
 		listFolders,
@@ -39,6 +39,8 @@
 	import { importFile, isSupported, pickFiles } from '#lib/files/open.ts';
 	import { fileRoute, newFromTemplate, newOfKind } from '#lib/files/create.ts';
 	import TemplateDialog from '#lib/components/library/TemplateDialog.svelte';
+	import InfoDialog from '#lib/components/library/InfoDialog.svelte';
+	import StorageFooter from '#lib/components/library/StorageFooter.svelte';
 
 	type Tab = 'all' | 'doc' | 'sheet' | 'slides' | 'pdf' | 'trash';
 	type Sort = 'updated' | 'title' | 'created' | 'size' | 'kind';
@@ -68,6 +70,14 @@
 	let dragKeys: string[] = [];
 	let lastPointer = 'mouse';
 	let listEl = $state<HTMLDivElement>();
+	/** In-tab clipboard (Ctrl+C / Ctrl+X → Ctrl+V): ids, so it survives navigation between folders. */
+	let clip = $state<{ cut: boolean; files: string[]; folders: string[] } | null>(null);
+	const cutKeys = $derived(clip?.cut ? new Set([...clip.files.map((id) => `f:${id}`), ...clip.folders.map((id) => `d:${id}`)]) : null);
+	let info = $state<Item | null>(null);
+	/** When a keyboard shortcut opened the menu: the contextmenu event the same key may fire is ignored. */
+	let keyMenuAt = 0;
+	const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+	let headCheck = $state<HTMLInputElement>();
 
 	function readPref<T extends string>(key: string, allowed: T[], fallback: T): T {
 		try {
@@ -108,6 +118,16 @@
 	const searching = $derived(tab !== 'trash' && !!query.trim());
 	const roots = $derived(trashRoots(folders, files));
 	const trashCount = $derived(roots.folders.length + roots.files.length);
+	/** Bytes of live files and of trashed ones (directly or under a trashed folder), for the storage footer. */
+	const bytes = $derived.by(() => {
+		let live = 0;
+		let gone = 0;
+		for (const f of files) {
+			if (fileVisible(map, f)) live += f.size;
+			else gone += f.size;
+		}
+		return { files: live, trash: gone };
+	});
 
 	const pathText = (folderId: string | undefined) => [t().library.title, ...pathOf(map, parentOf(map, folderId)).map((f) => f.name)].join(' › ');
 
@@ -320,9 +340,59 @@
 		for (const id of fl) await deleteForever(id);
 	}
 
+	/** Copies next to each original (files and folders with their contents). */
 	async function duplicate(items: Item[]) {
-		for (const i of items) if (i.type === 'file') await duplicateFile(i.file.id, t().library.copyOf(i.file.title));
+		if (!items.length) return;
+		const res = await copyItems(split(items), t().library.copyOf);
+		if (res.failed.length) toast.warn(t().library.pasteFailed(res.failed.join(', ')));
 	}
+
+	// ---------- Clipboard (Ctrl+C / Ctrl+X → Ctrl+V) ----------
+
+	const canPaste = $derived(!!clip && tab !== 'trash' && !searching);
+
+	function toClipboard(cut: boolean) {
+		if (!selItems.length || tab === 'trash') return;
+		clip = { cut, ...split(selItems) };
+		const n = selItems.length;
+		toast.info(cut ? t().library.cutDone(n) : t().library.copied(n), { key: 'library-clip' });
+	}
+
+	/** Pastes into the open folder: copies, or moves what was cut. Items deleted or trashed since then are skipped. */
+	async function paste() {
+		if (!clip || !canPaste) return;
+		const c = clip;
+		const items = {
+			files: c.files.filter((id) => {
+				const f = files.find((x) => x.id === id);
+				return !!f && fileVisible(map, f);
+			}),
+			folders: c.folders.filter((id) => {
+				const f = map.get(id);
+				return !!f && folderVisible(map, f);
+			})
+		};
+		const where = current ? (map.get(current)?.name ?? '') : t().library.title;
+		if (c.cut) {
+			clip = null;
+			toast.dismissKey('library-clip');
+			const n = await moveItems(items, current);
+			if (n) toast.success(t().library.moved(n, where));
+			else toast.info(t().library.nothingMoved);
+			return;
+		}
+		const res = await copyItems(items, t().library.copyOf, { folder: current });
+		if (res.copied) toast.success(t().library.pasted(res.copied, where));
+		if (res.failed.length) toast.warn(t().library.pasteFailed(res.failed.join(', ')));
+	}
+
+	function selectAll() {
+		for (const i of shown) selected.add(i.key);
+	}
+	const allSelected = $derived(shown.length > 0 && selItems.length === shown.length);
+	$effect(() => {
+		if (headCheck) headCheck.indeterminate = selItems.length > 0 && !allSelected;
+	});
 
 	async function clearTrash() {
 		if (await confirmDialog(t().library.confirmEmptyTrash(trashCount), { danger: true, confirm: t().library.emptyTrash })) await emptyTrash();
@@ -353,9 +423,23 @@
 
 	// ---------- Context menu ----------
 
+	/** Alt+A, Shift+F10 or the menu key: the actions menu of the selection, under the focused item's "more" button. */
+	function keyMenu() {
+		keyMenuAt = performance.now();
+		const focused = focusKey ? byKey.get(focusKey) : undefined;
+		if (!selItems.length && focused) select(focused.key);
+		const key = selItems.length ? (focused && selected.has(focused.key) ? focused.key : selItems[0].key) : null;
+		const row = key ? listEl?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) : null;
+		const r = (row?.querySelector<HTMLElement>('[data-more]') ?? row ?? listEl)?.getBoundingClientRect();
+		menu = { at: { x: r?.left ?? 16, y: (r?.bottom ?? 16) + 4 }, key };
+		menuItems = key ? selItems : [];
+	}
+	const keyMenuEcho = (e: MouseEvent) => performance.now() - keyMenuAt < 1000 && (e.preventDefault(), true);
+
 	function contextItem(e: MouseEvent, i: Item) {
 		e.preventDefault();
 		e.stopPropagation();
+		if (keyMenuEcho(e)) return;
 		if (!selected.has(i.key)) select(i.key);
 		menu = { at: { x: e.clientX, y: e.clientY }, key: i.key };
 		menuItems = selItems;
@@ -371,6 +455,7 @@
 
 	function contextBackground(e: MouseEvent) {
 		e.preventDefault();
+		if (keyMenuEcho(e)) return;
 		selected.clear();
 		menu = { at: { x: e.clientX, y: e.clientY }, key: null };
 		menuItems = [];
@@ -465,22 +550,41 @@
 		} else if (e.key === 'F2' && focused && tab !== 'trash') {
 			e.preventDefault();
 			void rename(focused);
-		} else if (e.key === 'Delete' && selItems.length) {
-			e.preventDefault();
-			void (tab === 'trash' ? destroy(selItems) : trash(selItems));
-		} else if (mod && e.key.toLowerCase() === 'a') {
-			e.preventDefault();
-			for (const k of keys) selected.add(k);
-		} else if (e.key === 'Escape' && selected.size) {
-			e.preventDefault();
-			selected.clear();
 		}
 	}
 
+	/** Page-wide shortcuts (like Drive): they work with the focus on the page, a row or a checkbox. */
 	function windowKey(e: KeyboardEvent) {
-		if (dialog.current || moving || menu) return;
-		if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
-		if (e.key === 'Backspace' && current && !searching && tab !== 'trash') {
+		if (dialog.current || moving || menu || info || templatesOpen) return;
+		if ((e.target as HTMLElement).closest('textarea,select,[contenteditable],input:not([type="checkbox"])')) return;
+		const mod = e.ctrlKey || e.metaKey;
+		const letter = e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
+		const plainMod = mod && !e.altKey && !e.shiftKey;
+		if (plainMod && letter === 'a') {
+			e.preventDefault();
+			selectAll();
+		} else if (e.key === 'Delete' && !mod && !e.altKey && selItems.length) {
+			e.preventDefault();
+			void (e.shiftKey || tab === 'trash' ? destroy(selItems) : trash(selItems));
+		} else if (plainMod && (letter === 'c' || letter === 'x') && selItems.length && tab !== 'trash') {
+			// Text selected on the page (a toast, a path…) keeps the native copy.
+			if (getSelection()?.toString()) return;
+			e.preventDefault();
+			toClipboard(letter === 'x');
+		} else if (plainMod && letter === 'v' && canPaste) {
+			e.preventDefault();
+			void paste();
+		} else if ((e.altKey && !mod && !e.shiftKey && letter === 'a') || (e.shiftKey && !mod && e.key === 'F10') || e.key === 'ContextMenu') {
+			e.preventDefault();
+			keyMenu();
+		} else if (e.key === 'Escape' && (selected.size || clip?.cut)) {
+			e.preventDefault();
+			selected.clear();
+			if (clip?.cut) {
+				clip = null;
+				toast.dismissKey('library-clip');
+			}
+		} else if (e.key === 'Backspace' && current && !searching && tab !== 'trash') {
 			e.preventDefault();
 			openFolder(parentOf(map, map.get(current)?.parentId));
 		}
@@ -546,8 +650,10 @@
 	{#if tab === 'trash'}{@render content()}{:else}<a href={hrefOf(i)} class="cursor-pointer {cls}" draggable="false" tabindex="-1" title={t().common.open} onclick={(e) => linkClick(e, i)} ondblclick={(e) => e.stopPropagation()}>{@render content()}</a>{/if}
 {/snippet}
 
+{#snippet hint(keys: string)}<span class="ml-auto pl-6 text-xs text-faint">{keys}</span>{/snippet}
+
 {#snippet dots(i: Item)}
-	<button class="tb shrink-0" title={t().common.more} aria-label={t().common.more} tabindex="-1" onclick={(e) => contextButton(e, i)} ondblclick={(e) => e.stopPropagation()}><Icon name="dots" /></button>
+	<button class="tb shrink-0" data-more title="{t().common.more} (Alt+A)" aria-label={t().common.more} tabindex="-1" onclick={(e) => contextButton(e, i)} ondblclick={(e) => e.stopPropagation()}><Icon name="dots" /></button>
 {/snippet}
 
 <AppHeader />
@@ -636,7 +742,16 @@
 		{:else if view === 'list'}
 			<div class="overflow-hidden rounded-xl border border-line bg-surface">
 				<div class="hidden grid-cols-[1.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem] items-center gap-3 border-b border-line px-3 py-1.5 text-xs text-muted sm:grid">
-					<span></span>
+					<input
+						bind:this={headCheck}
+						type="checkbox"
+						class="size-4 shrink-0 accent-[var(--c-accent)]"
+						checked={allSelected}
+						aria-label={t().library.selectAll}
+						title="{t().library.selectAll} ({MOD}+A)"
+						tabindex="-1"
+						onclick={() => (allSelected ? selected.clear() : selectAll())}
+					/>
 					{@render sortHead('title', t().library.colName)}
 					{@render sortHead('kind', t().library.colType)}
 					{@render sortHead('updated', t().library.colModified)}
@@ -653,7 +768,7 @@
 							aria-selected={sel}
 							tabindex={focusKey === i.key || (!focusKey && i === shown[0]) ? 0 : -1}
 							draggable={tab !== 'trash'}
-							class="group grid cursor-default grid-cols-[1.5rem_minmax(0,1fr)_2rem] items-center gap-3 px-3 py-2 outline-none select-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset sm:grid-cols-[1.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem] {sel ? 'bg-accent-soft/70' : 'hover:bg-surface-2/60'} {dropKey === i.key ? 'ring-2 ring-accent ring-inset' : ''}"
+							class="group grid cursor-default grid-cols-[1.5rem_minmax(0,1fr)_2rem] items-center gap-3 px-3 py-2 outline-none select-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset sm:grid-cols-[1.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem] {sel ? 'bg-accent-soft/70' : 'hover:bg-surface-2/60'} {dropKey === i.key ? 'ring-2 ring-accent ring-inset' : ''} {cutKeys?.has(i.key) ? 'opacity-50' : ''}"
 							onclick={(e) => clickItem(e, i)}
 							ondblclick={() => openItem(i)}
 							oncontextmenu={(e) => contextItem(e, i)}
@@ -693,7 +808,7 @@
 						aria-selected={sel}
 						tabindex={focusKey === i.key || (!focusKey && i === shown[0]) ? 0 : -1}
 						draggable={tab !== 'trash'}
-						class="group relative flex cursor-default flex-col overflow-hidden rounded-xl border bg-surface outline-none select-none focus-visible:ring-2 focus-visible:ring-accent {sel ? 'border-accent ring-1 ring-accent' : 'border-line hover:shadow-md'} {dropKey === i.key ? 'ring-2 ring-accent' : ''}"
+						class="group relative flex cursor-default flex-col overflow-hidden rounded-xl border bg-surface outline-none select-none focus-visible:ring-2 focus-visible:ring-accent {sel ? 'border-accent ring-1 ring-accent' : 'border-line hover:shadow-md'} {dropKey === i.key ? 'ring-2 ring-accent' : ''} {cutKeys?.has(i.key) ? 'opacity-50' : ''}"
 						onclick={(e) => clickItem(e, i)}
 						ondblclick={() => openItem(i)}
 						oncontextmenu={(e) => contextItem(e, i)}
@@ -728,6 +843,8 @@
 			</div>
 		{/if}
 	</div>
+
+	<StorageFooter files={bytes.files} trash={bytes.trash} />
 </main>
 
 {#if selected.size}
@@ -742,7 +859,7 @@
 			{#if selItems.length === 1}<button class="btn btn-primary !py-1" onclick={() => openItem(selItems[0])}><Icon name="open" size={16} />{t().common.open}</button>{/if}
 			<button class="btn btn-ghost" title={t().library.download} onclick={() => downloadSel(selItems)}><Icon name="download" size={16} /><span class="hidden sm:inline">{t().library.download}</span></button>
 			<button class="btn btn-ghost" onclick={() => (moving = split(selItems))}><Icon name="move" size={16} /><span class="hidden sm:inline">{t().library.moveTo}</span></button>
-			{#if selItems.some((i) => i.type === 'file')}<button class="btn btn-ghost" onclick={() => duplicate(selItems)}><Icon name="copy" size={16} /><span class="hidden sm:inline">{t().common.duplicate}</span></button>{/if}
+			<button class="btn btn-ghost" onclick={() => duplicate(selItems)}><Icon name="copy" size={16} /><span class="hidden sm:inline">{t().common.duplicate}</span></button>
 			<button class="btn btn-ghost text-bad" onclick={() => trash(selItems)}><Icon name="trash" size={16} /><span class="hidden sm:inline">{t().library.moveToTrash}</span></button>
 		{/if}
 	</div>
@@ -758,23 +875,31 @@
 			<button class="menu-item" onclick={() => (close(), create('slides'))}><Icon name="slides" size={16} />{t().library.newSlides}</button>
 			<div class="my-1 border-t border-line"></div>
 			<button class="menu-item" onclick={async () => (close(), openFiles(await pickFiles()))}><Icon name="open" size={16} />{t().library.open}</button>
+			{#if canPaste || shown.length}<div class="my-1 border-t border-line"></div>{/if}
+			{#if canPaste}<button class="menu-item" onclick={() => (close(), paste())}><Icon name={clip?.cut ? 'move' : 'copy'} size={16} />{t().library.pasteHere}{@render hint(`${MOD}+V`)}</button>{/if}
+			{#if shown.length}<button class="menu-item" onclick={() => (close(), selectAll())}><Icon name="check" size={16} />{t().library.selectAll}{@render hint(`${MOD}+A`)}</button>{/if}
 		{:else if tab === 'trash'}
 			<button class="menu-item" onclick={() => (close(), restore(menuItems))}><Icon name="restore" size={16} />{t().library.restore}</button>
-			<button class="menu-item text-bad" onclick={() => (close(), destroy(menuItems))}><Icon name="trash" size={16} />{t().library.deleteForever}</button>
+			<button class="menu-item text-bad" onclick={() => (close(), destroy(menuItems))}><Icon name="trash" size={16} />{t().library.deleteForever}{@render hint(t().library.keyDelete)}</button>
 		{:else}
 			<button class="menu-item" disabled={!one} onclick={() => (close(), one && openItem(one))}><Icon name="open" size={16} />{t().common.open}</button>
 			{#if one?.type === 'folder' || searching}
 				<button class="menu-item" disabled={!one} onclick={() => (close(), one && openFolder(one.type === 'folder' ? one.folder.id : parentOf(map, one.file.folderId)))}><Icon name="folder" size={16} />{one?.type === 'folder' ? t().library.openFolder : t().library.showInFolder}</button>
 			{/if}
-			<button class="menu-item" disabled={!one} onclick={() => (close(), one && rename(one))}><Icon name="rename" size={16} />{t().common.rename}</button>
+			<button class="menu-item" disabled={!one} onclick={() => (close(), one && rename(one))}><Icon name="rename" size={16} />{t().common.rename}{@render hint('F2')}</button>
 			<button class="menu-item" onclick={() => (close(), downloadSel(menuItems))}><Icon name="download" size={16} />{t().library.download}</button>
-			<button class="menu-item" onclick={() => (close(), (moving = split(menuItems)))}><Icon name="move" size={16} />{t().library.moveTo}</button>
-			<button class="menu-item" disabled={!menuItems.some((i) => i.type === 'file')} onclick={() => (close(), duplicate(menuItems))}><Icon name="copy" size={16} />{t().common.duplicate}</button>
+			<button class="menu-item" onclick={() => (close(), (moving = split(menuItems)))}><Icon name="move" size={16} />{t().library.moveTo}{@render hint(`${MOD}+X, ${MOD}+V`)}</button>
+			<button class="menu-item" onclick={() => (close(), duplicate(menuItems))}><Icon name="copy" size={16} />{t().common.duplicate}{@render hint(`${MOD}+C, ${MOD}+V`)}</button>
+			<button class="menu-item" disabled={!one} onclick={() => (close(), one && (info = one))}><Icon name="info" size={16} />{one?.type === 'folder' ? t().library.infoFolder : t().library.info}</button>
 			<div class="my-1 border-t border-line"></div>
-			<button class="menu-item text-bad" onclick={() => (close(), trash(menuItems))}><Icon name="trash" size={16} />{t().library.moveToTrash}</button>
+			<button class="menu-item text-bad" onclick={() => (close(), trash(menuItems))}><Icon name="trash" size={16} />{t().library.moveToTrash}{@render hint(t().library.keyDelete)}</button>
 		{/if}
 	{/snippet}
 </ContextMenu>
+
+{#if info}
+	<InfoDialog target={info} {folders} {files} onclose={() => (info = null)} />
+{/if}
 
 {#if templatesOpen}
 	<TemplateDialog onpick={createFromTemplate} onclose={() => (templatesOpen = false)} />

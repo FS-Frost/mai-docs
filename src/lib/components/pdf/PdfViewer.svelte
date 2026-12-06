@@ -1,14 +1,17 @@
 <script lang="ts">
-	// PDF viewer: pdf.js PDFViewer (scrolling, text layer for selection and search, form fields) plus our own
-	// annotation layer per page. Annotations live in PDF space (see pdf/model.ts) and are drawn through each page's
-	// viewport, so zoom and rotation just redraw them.
+	// PDF viewer: pdf.js PDFViewer (scrolling, text layer for selection and search, form fields, page/spread modes)
+	// plus our own annotation layer per page. Annotations live in PDF space (see pdf/model.ts) and are drawn through
+	// each page's viewport, so zoom and rotation just redraw them. Page rotations are baked into the document the
+	// parent passes (pdf/export.ts rotatedPdf), so a rotation reloads `doc`.
 	import 'pdfjs-dist/web/pdf_viewer.css';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { annotBox, moveAnnot, simplify, type PdfAnnot, type Pt, type Quad } from '../../pdf/model.ts';
 
-	export type Tool = 'select' | 'highlight' | 'draw' | 'note' | 'place';
+	export type Tool = 'select' | 'highlight' | 'draw' | 'erase' | 'text' | 'note' | 'place';
+	export type ViewMode = { spread: 0 | 1; scroll: 'continuous' | 'page'; fit: 'page-width' | 'page-fit' };
 	type PDFDocumentProxy = import('pdfjs-dist').PDFDocumentProxy;
-	type Viewport = { scale: number; width: number; height: number; convertToPdfPoint: (x: number, y: number) => number[]; convertToViewportPoint: (x: number, y: number) => number[] };
+	type Viewport = { scale: number; rotation: number; width: number; height: number; convertToPdfPoint: (x: number, y: number) => number[]; convertToViewportPoint: (x: number, y: number) => number[] };
+	type TextAnnot = Extract<PdfAnnot, { kind: 'note' | 'text' }>;
 
 	let {
 		doc,
@@ -16,6 +19,11 @@
 		tool,
 		color,
 		inkWidth,
+		textSize = 14,
+		textColor = '#000000',
+		view,
+		startPage = 1,
+		speaking = null,
 		readonly = false,
 		selected = $bindable<string | null>(null),
 		onchange,
@@ -31,62 +39,116 @@
 		tool: Tool;
 		color: string;
 		inkWidth: number;
+		textSize?: number;
+		textColor?: string;
+		view: ViewMode;
+		startPage?: number;
+		/** Paragraph being read aloud (highlighted). */
+		speaking?: { page: number; box: { x1: number; y1: number; x2: number; y2: number } } | null;
 		readonly?: boolean;
 		selected?: string | null;
 		onchange: (next: PdfAnnot[], key?: string) => void;
 		onfields: () => void;
-		onnote: (page: number, at: Pt) => void;
+		onnote: (page: number, at: Pt, rot: number) => void;
 		onplace: (page: number, at: Pt) => void;
 		onpage: (page: number, total: number) => void;
 		onmatches: (current: number, total: number) => void;
-		oneditnote: (a: Extract<PdfAnnot, { kind: 'note' }>) => void;
+		oneditnote: (a: TextAnnot) => void;
 	} = $props();
 
 	let container = $state<HTMLDivElement>();
 	let viewerEl = $state<HTMLDivElement>();
-	// pdf.js objects (not reactive).
 	let viewer: import('pdfjs-dist/web/pdf_viewer.mjs').PDFViewer | null = null;
 	let bus: import('pdfjs-dist/web/pdf_viewer.mjs').EventBus | null = null;
+	let links: import('pdfjs-dist/web/pdf_viewer.mjs').PDFLinkService | null = null;
 	let ready = $state(0);
+	let shown: PDFDocumentProxy | null = null;
+	let pendingPage = 1;
 
-	export function zoom(kind: 'in' | 'out' | 'width') {
+	export function zoom(kind: 'in' | 'out' | 'width' | 'page' | 'reset') {
 		if (!viewer) return;
 		if (kind === 'width') viewer.currentScaleValue = 'page-width';
+		else if (kind === 'page') viewer.currentScaleValue = 'page-fit';
+		else if (kind === 'reset') viewer.currentScale = 1;
 		else viewer.currentScale = Math.max(0.25, Math.min(5, viewer.currentScale * (kind === 'in' ? 1.2 : 1 / 1.2)));
 	}
 	export function goTo(page: number) {
 		if (viewer) viewer.currentPageNumber = Math.max(1, Math.min(doc.numPages, page));
 	}
+	export const currentPage = () => viewer?.currentPageNumber ?? 1;
+	export function goToDest(dest: unknown) {
+		void links?.goToDestination(dest as string);
+	}
 	export function find(query: string, again: boolean, previous = false) {
 		bus?.dispatch('find', { source: null, type: again ? 'again' : '', query, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: previous, matchDiacritics: false });
+	}
+
+	function applyView() {
+		if (!viewer) return;
+		viewer.spreadMode = view.spread;
+		// pdf.js ScrollMode: 0 vertical (continuous), 3 page by page.
+		viewer.scrollMode = view.scroll === 'page' ? 3 : 0;
 	}
 
 	onMount(async () => {
 		const [{ AnnotationMode }, v] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/web/pdf_viewer.mjs')]);
 		bus = new v.EventBus();
-		const linkService = new v.PDFLinkService({ eventBus: bus });
-		const findController = new v.PDFFindController({ eventBus: bus, linkService });
-		viewer = new v.PDFViewer({ container: container!, viewer: viewerEl!, eventBus: bus, linkService, findController, annotationMode: AnnotationMode.ENABLE_FORMS, textLayerMode: 1 });
-		linkService.setViewer(viewer);
+		links = new v.PDFLinkService({ eventBus: bus });
+		const findController = new v.PDFFindController({ eventBus: bus, linkService: links });
+		viewer = new v.PDFViewer({ container: container!, viewer: viewerEl!, eventBus: bus, linkService: links, findController, annotationMode: AnnotationMode.ENABLE_FORMS, textLayerMode: 1 });
+		links.setViewer(viewer);
 		bus.on('pagesinit', () => {
-			viewer!.currentScaleValue = 'page-width';
-			onpage(1, doc.numPages);
+			viewer!.currentScaleValue = view.fit;
+			applyView();
+			if (pendingPage > 1) viewer!.currentPageNumber = Math.min(pendingPage, doc.numPages);
+			onpage(viewer!.currentPageNumber, doc.numPages);
 		});
 		bus.on('pagerendered', (e: { pageNumber: number }) => draw(e.pageNumber));
 		bus.on('pagechanging', (e: { pageNumber: number }) => onpage(e.pageNumber, doc.numPages));
 		bus.on('updatefindmatchescount', (e: { matchesCount: { current: number; total: number } }) => onmatches(e.matchesCount.current, e.matchesCount.total));
 		bus.on('updatefindcontrolstate', (e: { matchesCount?: { current: number; total: number } }) => e.matchesCount && onmatches(e.matchesCount.current, e.matchesCount.total));
-		// Called when a form value changes (pdf.js types declare the hook as null).
-		(doc.annotationStorage as unknown as { onSetModified: () => void }).onSetModified = () => {
-			onfields();
-			doc.annotationStorage.resetModified();
-		};
-		viewer.setDocument(doc);
-		linkService.setDocument(doc);
+		// Fit modes follow the container (side panel opened/closed, fullscreen, window resize), like Edge.
+		let raf = 0;
+		resize = new ResizeObserver(() => {
+			cancelAnimationFrame(raf);
+			raf = requestAnimationFrame(() => {
+				const s = viewer?.currentScaleValue;
+				if (viewer?.pdfDocument && (s === 'page-width' || s === 'page-fit' || s === 'auto')) viewer.currentScaleValue = s;
+			});
+		});
+		resize.observe(container!);
 		ready++;
+	});
+	let resize: ResizeObserver | null = null;
+
+	// (Re)load the document: first time and after a rotation (the parent passes a new doc), keeping the page.
+	$effect(() => {
+		const d = doc;
+		void ready;
+		if (!viewer || !links || d === shown) return;
+		pendingPage = shown ? viewer.currentPageNumber : startPage;
+		shown = d;
+		// Called when a form value changes (pdf.js types declare the hook as null).
+		(d.annotationStorage as unknown as { onSetModified: () => void }).onSetModified = () => {
+			onfields();
+			d.annotationStorage.resetModified();
+		};
+		viewer.setDocument(d);
+		links.setDocument(d);
+	});
+
+	$effect(() => {
+		void view.spread;
+		void view.scroll;
+		applyView();
+	});
+	$effect(() => {
+		const f = view.fit;
+		if (viewer?.pdfDocument) viewer.currentScaleValue = f;
 	});
 
 	onDestroy(() => {
+		resize?.disconnect();
 		viewer?.setDocument(null as unknown as PDFDocumentProxy);
 		viewer = null;
 	});
@@ -118,27 +180,37 @@
 			el.className = 'mai-annots';
 			el.dataset.page = String(n);
 			el.addEventListener('pointerdown', (e) => down(e, n));
-			el.addEventListener('dblclick', (e) => dbl(e, n));
+			el.addEventListener('dblclick', (e) => dbl(e));
 			pv.div.appendChild(el);
 		}
 		return el;
 	}
 
 	let live: { page: number; pts: Pt[] } | null = null;
+	/** Free text being typed in place. */
+	let typing = $state<{ page: number; id: string | null; at: Pt; rot: number; text: string; size: number; color: string } | null>(null);
+	let typingEl = $state<HTMLTextAreaElement>();
 
 	function draw(n: number) {
 		const el = layer(n);
 		const vp = pageView(n)?.viewport;
 		if (!el || !vp) return;
 		el.dataset.tool = tool;
-		el.style.pointerEvents = !readonly && (tool === 'draw' || tool === 'note' || tool === 'place') ? 'auto' : 'none';
-		const list = annots.filter((a) => a.page === n);
+		el.style.pointerEvents = !readonly && tool !== 'select' && tool !== 'highlight' ? 'auto' : 'none';
+		const list = annots.filter((a) => a.page === n && a.id !== typing?.id);
 		const ns = 'http://www.w3.org/2000/svg';
 		const svg = document.createElementNS(ns, 'svg');
 		svg.setAttribute('class', 'mai-annots-svg');
 		svg.setAttribute('width', String(vp.width));
 		svg.setAttribute('height', String(vp.height));
 		const html: HTMLElement[] = [];
+		if (speaking && speaking.page === n) {
+			const b = boxOf(vp, { id: '', page: n, kind: 'note', color: '', text: '', size: 0, ...speaking.box });
+			const r = document.createElementNS(ns, 'rect');
+			for (const [k, v] of Object.entries({ x: b.left - 3, y: b.top - 2, width: b.width + 6, height: b.height + 4, rx: 3 })) r.setAttribute(k, String(v));
+			r.setAttribute('class', 'mai-speak');
+			svg.appendChild(r);
+		}
 		for (const a of list) {
 			const sel = a.id === selected;
 			if (a.kind === 'highlight' || a.kind === 'ink') {
@@ -159,7 +231,8 @@
 						pl.setAttribute('points', path.map((p) => toView(vp, p)).map((p) => `${p.x},${p.y}`).join(' '));
 						pl.setAttribute('fill', 'none');
 						pl.setAttribute('stroke', a.color);
-						pl.setAttribute('stroke-width', String(a.width * vp.scale));
+						pl.setAttribute('stroke-width', String(Math.max(a.width * vp.scale, tool === 'erase' ? 10 : 0)));
+						pl.setAttribute('stroke-opacity', '1');
 						pl.setAttribute('stroke-linecap', 'round');
 						pl.setAttribute('stroke-linejoin', 'round');
 						g.appendChild(pl);
@@ -178,10 +251,14 @@
 				d.dataset.id = a.id;
 				d.className = `mai-annot mai-${a.kind}${sel ? ' mai-sel' : ''}`;
 				Object.assign(d.style, { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
-				if (a.kind === 'note') {
+				if (a.kind === 'note' || a.kind === 'text') {
+					// Written in a view turned by `rot`; shown turned by the difference with the current view.
+					const delta = (((vp.rotation - (a.rot ?? 0)) % 360) + 360) % 360;
+					if (delta === 90 || delta === 270) Object.assign(d.style, { width: `${b.height}px`, height: `${b.width}px`, left: `${b.left + (b.width - b.height) / 2}px`, top: `${b.top + (b.height - b.width) / 2}px` });
+					if (delta) d.style.transform = `rotate(${delta}deg)`;
 					d.textContent = a.text;
-					Object.assign(d.style, { fontSize: `${a.size * vp.scale}px`, borderColor: a.color, padding: `${4 * vp.scale}px` });
-				} else {
+					Object.assign(d.style, { fontSize: `${a.size * vp.scale}px`, ...(a.kind === 'note' ? { borderColor: a.color, padding: `${4 * vp.scale}px` } : { color: a.color }) });
+				} else if (a.kind === 'image') {
 					(d as HTMLImageElement).alt = '';
 					(d as HTMLImageElement).draggable = false;
 					void imgUrl(a.blobId).then((u) => u && ((d as HTMLImageElement).src = u));
@@ -198,9 +275,10 @@
 			pl.setAttribute('stroke-linecap', 'round');
 			svg.appendChild(pl);
 		}
-		el.replaceChildren(svg, ...html);
-		// In select mode the annotations themselves take clicks (the rest of the page keeps text selection and forms).
-		for (const x of el.querySelectorAll<HTMLElement | SVGElement>('.mai-annot')) x.style.pointerEvents = !readonly && tool === 'select' ? 'auto' : 'none';
+		const keep = el.querySelector('.mai-typing');
+		el.replaceChildren(svg, ...html, ...(keep ? [keep] : []));
+		// Select and eraser modes: the annotations take the pointer (the rest of the page keeps text selection and forms).
+		for (const x of el.querySelectorAll<HTMLElement | SVGElement>('.mai-annot')) x.style.pointerEvents = !readonly && (tool === 'select' || tool === 'erase') ? 'auto' : 'none';
 	}
 
 	const urls = new Map<string, Promise<string | undefined>>();
@@ -214,27 +292,55 @@
 	}
 
 	function redrawAll() {
-		if (!viewer) return;
+		if (!viewer?.pdfDocument) return;
 		for (let n = 1; n <= doc.numPages; n++) if (pageView(n)?.div?.querySelector('.canvasWrapper, canvas')) draw(n);
 	}
 
-	// Redraw when the annotations, the tool or the selection change.
 	$effect(() => {
 		void annots;
 		void tool;
 		void selected;
 		void color;
+		void speaking;
 		void ready;
+		void typing?.id;
 		redrawAll();
+	});
+
+	// Scroll the paragraph being read into view.
+	$effect(() => {
+		const s = speaking;
+		if (!s || !viewer) return;
+		const vp = pageView(s.page)?.viewport;
+		const div = pageView(s.page)?.div;
+		if (!vp || !div || !container) {
+			goTo(s.page);
+			return;
+		}
+		const b = boxOf(vp, { id: '', page: s.page, kind: 'note', color: '', text: '', size: 0, ...s.box });
+		const top = div.offsetTop + b.top;
+		if (top < container.scrollTop + 40 || top + b.height > container.scrollTop + container.clientHeight - 40) container.scrollTo({ top: top - container.clientHeight / 3, behavior: 'smooth' });
 	});
 
 	// ---------- Pointer ----------
 
-	let drag: { id: string; page: number; start: Pt; orig: PdfAnnot; moved: boolean; pointer: number } | null = null;
+	let drag: { id: string; page: number; start: Pt; orig: PdfAnnot; moved: boolean } | null = null;
+	let erasing: { removed: Set<string> } | null = null;
 
 	function localXY(e: PointerEvent | MouseEvent, n: number) {
 		const r = layer(n)!.getBoundingClientRect();
 		return { x: e.clientX - r.left, y: e.clientY - r.top };
+	}
+
+	function eraseAt(e: PointerEvent) {
+		if (!erasing) return;
+		for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
+			const id = (el as HTMLElement).closest?.<HTMLElement>('.mai-annots [data-id]')?.dataset.id;
+			if (id && !erasing.removed.has(id)) {
+				erasing.removed.add(id);
+				(el as HTMLElement).closest<HTMLElement>('[data-id]')!.style.opacity = '0.15';
+			}
+		}
 	}
 
 	function down(e: PointerEvent, n: number) {
@@ -243,6 +349,7 @@
 		if (!vp) return;
 		const { x, y } = localXY(e, n);
 		const target = (e.target as Element).closest<HTMLElement | SVGElement>('[data-id]');
+		if (typing) return;
 		if (tool === 'select') {
 			if (!target) return;
 			e.preventDefault();
@@ -250,15 +357,22 @@
 			selected = id;
 			const a = annots.find((z) => z.id === id);
 			if (!a) return;
-			drag = { id, page: n, start: toPdf(vp, x, y), orig: a, moved: false, pointer: e.pointerId };
-			(e.currentTarget as Element).setPointerCapture(e.pointerId);
+			drag = { id, page: n, start: toPdf(vp, x, y), orig: a, moved: false };
 			window.addEventListener('pointermove', move);
 			window.addEventListener('pointerup', up, { once: true });
 			return;
 		}
 		e.preventDefault();
-		if (tool === 'note') return onnote(n, toPdf(vp, x, y));
+		if (tool === 'erase') {
+			erasing = { removed: new Set() };
+			eraseAt(e);
+			window.addEventListener('pointermove', move);
+			window.addEventListener('pointerup', up, { once: true });
+			return;
+		}
+		if (tool === 'note') return onnote(n, toPdf(vp, x, y), vp.rotation);
 		if (tool === 'place') return onplace(n, toPdf(vp, x, y));
+		if (tool === 'text') return startTyping(n, toPdf(vp, x, y), vp.rotation);
 		if (tool === 'draw') {
 			live = { page: n, pts: [toPdf(vp, x, y)] };
 			window.addEventListener('pointermove', move);
@@ -267,6 +381,7 @@
 	}
 
 	function move(e: PointerEvent) {
+		if (erasing) return eraseAt(e);
 		if (live) {
 			const vp = pageView(live.page)?.viewport;
 			if (!vp) return;
@@ -289,6 +404,12 @@
 
 	function up() {
 		window.removeEventListener('pointermove', move);
+		if (erasing) {
+			const removed = erasing.removed;
+			erasing = null;
+			if (removed.size) onchange(annots.filter((a) => !removed.has(a.id)));
+			else redrawAll();
+		}
 		if (live) {
 			const pts = simplify(live.pts);
 			const page = live.page;
@@ -299,12 +420,82 @@
 		drag = null;
 	}
 
-	function dbl(e: MouseEvent, n: number) {
+	function dbl(e: MouseEvent) {
 		if (readonly) return;
 		const id = (e.target as Element).closest<HTMLElement>('[data-id]')?.dataset.id;
 		const a = annots.find((z) => z.id === id);
 		if (a?.kind === 'note') oneditnote(a);
-		void n;
+		else if (a?.kind === 'text') {
+			const b = annotBox(a);
+			startTyping(a.page, { x: b.x1, y: b.y2 }, a.rot ?? 0, a);
+		}
+	}
+
+	// ---------- Free text, typed in place ----------
+
+	async function startTyping(page: number, at: Pt, rot: number, existing?: TextAnnot) {
+		const vp = pageView(page)?.viewport;
+		const el = layer(page);
+		if (!vp || !el) return;
+		// For an existing text, its view top-left corner; for a new one, where the user clicked.
+		let anchor = at;
+		if (existing) {
+			const b = annotBox(existing);
+			const corners = [
+				{ x: b.x1, y: b.y1 },
+				{ x: b.x1, y: b.y2 },
+				{ x: b.x2, y: b.y1 },
+				{ x: b.x2, y: b.y2 }
+			].map((p) => ({ p, v: toView(vp, p) }));
+			anchor = corners.reduce((m, c) => (c.v.x + c.v.y < m.v.x + m.v.y ? c : m)).p;
+		}
+		typing = { page, id: existing?.id ?? null, at: anchor, rot, text: existing?.text ?? '', size: existing?.size ?? textSize, color: existing?.color ?? textColor };
+		await tick();
+		const v = toView(vp, anchor);
+		const ta = document.createElement('textarea');
+		ta.className = 'mai-typing';
+		ta.value = typing.text;
+		Object.assign(ta.style, { left: `${v.x}px`, top: `${v.y}px`, fontSize: `${typing.size * vp.scale}px`, color: typing.color });
+		const fit = () => {
+			ta.style.height = 'auto';
+			ta.style.width = 'auto';
+			ta.style.height = `${ta.scrollHeight}px`;
+			ta.style.width = `${Math.max(40, ta.scrollWidth + 4)}px`;
+		};
+		ta.addEventListener('input', fit);
+		ta.addEventListener('keydown', (e) => {
+			e.stopPropagation();
+			if (e.key === 'Escape') (e.preventDefault(), endTyping(false));
+			else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) (e.preventDefault(), endTyping(true));
+		});
+		ta.addEventListener('blur', () => endTyping(true));
+		el.querySelector('.mai-typing')?.remove();
+		el.appendChild(ta);
+		typingEl = ta;
+		fit();
+		ta.focus();
+	}
+
+	function endTyping(save: boolean) {
+		const t = typing;
+		const ta = typingEl;
+		if (!t || !ta) return;
+		typing = null;
+		typingEl = undefined;
+		const text = ta.value.replace(/\s+$/, '');
+		const vp = pageView(t.page)?.viewport;
+		const rect = ta.getBoundingClientRect();
+		const lr = layer(t.page)?.getBoundingClientRect();
+		ta.remove();
+		if (!save || !vp || !lr) return redrawAll();
+		const others = annots.filter((a) => a.id !== t.id);
+		if (!text.trim()) return onchange(others);
+		// Box in view coordinates → PDF space (two opposite corners).
+		const p1 = toPdf(vp, rect.left - lr.left, rect.top - lr.top);
+		const p2 = toPdf(vp, rect.right - lr.left, rect.bottom - lr.top);
+		const a: TextAnnot = { id: t.id ?? crypto.randomUUID(), page: t.page, kind: 'text', color: t.color, size: t.size, text, rot: t.rot, x1: Math.min(p1.x, p2.x), y1: Math.min(p1.y, p2.y), x2: Math.max(p1.x, p2.x), y2: Math.max(p1.y, p2.y) };
+		onchange(t.id ? annots.map((x) => (x.id === t.id ? a : x)) : [...annots, a]);
+		selected = a.id;
 	}
 
 	/** Highlight tool: the text selected in the text layer becomes a highlight (one quad per line box). */
@@ -373,6 +564,15 @@
 	.pdf-container[data-tool='place'] :global(.mai-annots) {
 		cursor: crosshair;
 	}
+	.pdf-container[data-tool='text'] :global(.mai-annots) {
+		cursor: text;
+	}
+	.pdf-container[data-tool='erase'] :global(.mai-annots) {
+		cursor:
+			url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='white' stroke='black'/%3E%3C/svg%3E")
+				10 10,
+			cell;
+	}
 	.pdf-container :global(.mai-annots-svg) {
 		position: absolute;
 		inset: 0;
@@ -382,23 +582,49 @@
 		mix-blend-mode: multiply;
 		opacity: 0.4;
 	}
-	.pdf-container :global(.mai-note) {
+	.pdf-container :global(.mai-speak) {
+		fill: rgb(59 91 219 / 0.16);
+		stroke: rgb(59 91 219 / 0.6);
+		stroke-width: 1.5;
+	}
+	.pdf-container :global(.mai-note),
+	.pdf-container :global(.mai-text) {
 		position: absolute;
 		overflow: hidden;
-		border: 1px solid;
-		border-radius: 2px;
-		background: #fffbd8;
-		color: #1a1a1f;
 		font-family: Helvetica, Arial, sans-serif;
 		line-height: 1.25;
 		white-space: pre-wrap;
 		word-break: break-word;
+	}
+	.pdf-container :global(.mai-note) {
+		border: 1px solid;
+		border-radius: 2px;
+		background: #fffbd8;
+		color: #1a1a1f;
+	}
+	.pdf-container :global(.mai-text) {
+		overflow: visible;
+	}
+	.pdf-container :global(.mai-typing) {
+		position: absolute;
+		z-index: 6;
+		min-width: 40px;
+		resize: none;
+		overflow: hidden;
+		border: 1px dashed #3b5bdb;
+		background: rgb(255 255 255 / 0.6);
+		padding: 0;
+		font-family: Helvetica, Arial, sans-serif;
+		line-height: 1.25;
+		white-space: pre;
+		outline: none;
 	}
 	.pdf-container :global(.mai-image) {
 		position: absolute;
 		object-fit: fill;
 	}
 	.pdf-container :global(.mai-sel.mai-note),
+	.pdf-container :global(.mai-sel.mai-text),
 	.pdf-container :global(.mai-sel.mai-image) {
 		outline: 2px solid #3b5bdb;
 		outline-offset: 2px;
