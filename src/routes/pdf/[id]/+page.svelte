@@ -483,16 +483,12 @@
 			{#if !readonly}
 				<div class="flex items-center">
 					<button class="tb !pr-0.5" title={t().pdf.highlight} aria-label={t().pdf.highlight} aria-pressed={tool === 'highlight'} onclick={() => pick('highlight')}><Icon name="highlighter" /><span class="ml-0.5 h-1 w-3 rounded-sm" style="background:{hlColor}"></span></button>
-					<Menu title={t().pdf.color} triggerClass="tb !px-0.5">
-						{#snippet icon()}<Icon name="chevronDown" size={12} />{/snippet}
-						{#snippet children(close)}{@render colors(HIGHLIGHT_COLORS, hlColor, (c) => ((hlColor = c), (tool = 'highlight'), close()))}{/snippet}
+					<Menu title={t().pdf.color} triggerClass="tb !px-0.5">						{#snippet children(close)}{@render colors(HIGHLIGHT_COLORS, hlColor, (c) => ((hlColor = c), (tool = 'highlight'), close()))}{/snippet}
 					</Menu>
 				</div>
 				<div class="flex items-center">
 					<button class="tb !pr-0.5" title={t().pdf.draw} aria-label={t().pdf.draw} aria-pressed={tool === 'draw'} onclick={() => pick('draw')}><Icon name="pen" /><span class="ml-0.5 h-1 w-3 rounded-sm" style="background:{inkColor}"></span></button>
-					<Menu title={t().pdf.draw} triggerClass="tb !px-0.5">
-						{#snippet icon()}<Icon name="chevronDown" size={12} />{/snippet}
-						{#snippet children(close)}
+					<Menu title={t().pdf.draw} triggerClass="tb !px-0.5">						{#snippet children(close)}
 							{@render colors(INK_COLORS, inkColor, (c) => ((inkColor = c), (tool = 'draw')))}
 							<p class="px-3 pt-1 text-xs text-faint">{t().pdf.width}</p>
 							{#each [1, 2, 4, 6] as w (w)}
@@ -504,9 +500,7 @@
 				<button class="tb" title={t().pdf.eraser} aria-label={t().pdf.eraser} aria-pressed={tool === 'erase'} onclick={() => pick('erase')}><Icon name="eraser" /></button>
 				<div class="flex items-center">
 					<button class="tb !pr-0.5" title={t().pdf.textBox} aria-label={t().pdf.textBox} aria-pressed={tool === 'text'} onclick={() => pick('text')}><Icon name="textT" /></button>
-					<Menu title={t().pdf.textBox} triggerClass="tb !px-0.5">
-						{#snippet icon()}<Icon name="chevronDown" size={12} />{/snippet}
-						{#snippet children(close)}
+					<Menu title={t().pdf.textBox} triggerClass="tb !px-0.5">						{#snippet children(close)}
 							{@render colors(INK_COLORS, textColor, (c) => ((textColor = c), (tool = 'text')))}
 							<p class="px-3 pt-1 text-xs text-faint">{t().pdf.textSize}</p>
 							<div class="grid grid-cols-3 gap-1 px-2 pb-2">
