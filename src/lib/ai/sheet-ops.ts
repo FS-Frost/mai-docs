@@ -9,6 +9,15 @@ import { displayText } from '../sheets/format.ts';
 import type { CfCond, CfRule, CfStyle } from '../sheets/condformat.ts';
 import type { CellChange } from '../sheets/ops.ts';
 import { uid } from '../slides/model.ts';
+import { contrast, MIN_ASSISTANT } from '../sheets/contrast.ts';
+
+/** Rejects a fill + text color pair that would be hard to read (the error goes back to the model). */
+function checkContrast(fill: string | undefined, text: string | undefined) {
+	if (!fill || !text) return;
+	const c = contrast(fill, text);
+	if (c !== null && c < MIN_ASSISTANT)
+		throw new Error(`Text color ${text} on fill ${fill} has contrast ${c.toFixed(1)}:1 (minimum ${MIN_ASSISTANT}:1). Use a soft fill with dark text, or a dark fill with white text.`);
+}
 
 export const MAX_CELLS = 5000;
 
@@ -103,6 +112,7 @@ export function stylePatch(a: Record<string, unknown>): Partial<CellStyle> {
 	}
 	if (a.size !== undefined) p.size = Math.max(6, Math.min(72, Number(a.size) || 10));
 	if (!Object.keys(p).length) throw new Error('No formatting given');
+	checkContrast(p.fill, p.color);
 	return p;
 }
 
@@ -133,6 +143,7 @@ export function condRule(range: Range, a: Record<string, unknown>): CfRule {
 	const style: CfStyle = {};
 	if (a.fill) style.fill = color(a.fill, 'fill');
 	if (a.color) style.color = color(a.color, 'color');
+	checkContrast(style.fill, style.color);
 	if (a.bold) style.bold = true;
 	if (!Object.keys(style).length) style.fill = '#f4cccc';
 	return { id: uid(), ranges: [range], type: 'single', cond, style };

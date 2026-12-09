@@ -17,6 +17,8 @@
 	import { nowText } from '../../sheets/actions.ts';
 	import { highlightFormula } from '../../sheets/formula/highlight.ts';
 	import { refFor } from '../../ai/chat-refs.ts';
+	import { readableColor } from '../../sheets/contrast.ts';
+	import { theme } from '../../client/theme.svelte.ts';
 	import { FUNCTION_NAMES } from '../../sheets/formula/functions.ts';
 	import { fnNameFor } from '../../sheets/formula/locale.ts';
 	import FormulaAssist from './FormulaAssist.svelte';
@@ -332,9 +334,18 @@
 	const BORDER_W: Record<string, string> = { thin: '1px solid', medium: '2px solid', thick: '3px solid', dashed: '1px dashed', dotted: '1px dotted', double: '3px double' };
 	const borderCss = (b: { style: string; color?: string } | undefined) => (b ? `${BORDER_W[b.style] ?? '1px solid'} ${b.color ?? '#000'}` : '');
 
+	// Theme text / grid colors (app.css tokens), re-read when the theme changes: cell text that would not read on its
+	// background (light fill in the dark theme, black text on the dark grid…) is shown black or white instead.
+	const ink = $derived.by(() => {
+		void theme.resolved;
+		const cs = getComputedStyle(document.documentElement);
+		return { surface: cs.getPropertyValue('--c-surface').trim() || '#ffffff', fg: cs.getPropertyValue('--c-fg').trim() || '#000000' };
+	});
+	const textColor = (s: CellStyle, color: string | undefined) => readableColor(color ?? s.color, s.fill, ink.surface, ink.fg);
+
 	const cssCache = new Map<string, string>();
 	function styleCss(s: CellStyle, align: string, color: string | undefined): string {
-		const key = `${JSON.stringify(s)}|${align}|${color ?? ''}`;
+		const key = `${JSON.stringify(s)}|${align}|${color ?? ''}|${ink.surface}|${ink.fg}`;
 		const hit = cssCache.get(key);
 		if (hit) return hit;
 		const p: string[] = [];
@@ -342,7 +353,8 @@
 		if (s.italic) p.push('font-style:italic');
 		const deco = [s.underline && 'underline', s.strike && 'line-through'].filter(Boolean).join(' ');
 		if (deco) p.push(`text-decoration:${deco}`);
-		if (color ?? s.color) p.push(`color:${color ?? s.color}`);
+		const shown = textColor(s, color);
+		if (shown) p.push(`color:${shown}`);
 		if (s.fill) p.push(`background:${s.fill}`);
 		if (s.font) p.push(`font-family:'${s.font}',Arial,sans-serif`);
 		if (s.size) p.push(`font-size:${s.size}pt`);
@@ -533,7 +545,8 @@
 		if (s.font) p.push(`font-family:'${s.font}',Arial,sans-serif`);
 		if (s.size) p.push(`font-size:${s.size}pt`);
 		if (s.fill) p.push(`background:${s.fill}`);
-		if (s.color) p.push(`color:${s.color}`);
+		const shown = textColor(s, undefined);
+		if (shown) p.push(`color:${shown}`);
 		return p.join(';');
 	});
 
