@@ -1112,6 +1112,7 @@ const es: Dict = {
 		clipped: 'El archivo es grande: solo se envió una parte.',
 		selectionNone: 'Sin selección',
 		refs: { selection: 'Selección actual', sheet: 'Hoja', column: 'Columna', list: 'Referencias', picking: 'Haz clic o arrastra en la hoja para insertar una referencia · Esc cancela', hint: 'Escribe @ para insertar una referencia de celda' },
+		ask: { send: 'Enviar', other: 'Otra respuesta…' },
 		ops: { replaceSelection: 'Reemplazar la selección', insert: 'Insertar', replaceText: 'Reemplazar texto', replaceSection: 'Reescribir sección', format: 'Dar formato a la selección', action: 'Ejecutar', cells: 'Cambiar celdas', style: 'Formato de celdas', condFormat: 'Formato condicional', freeze: 'Inmovilizar', addSheet: 'Hoja nueva', addSlides: 'Diapositivas nuevas', setText: 'Cambiar texto', notes: 'Notas del orador', deleteSlides: 'Borrar diapositivas', moveSlide: 'Mover diapositiva' },
 		positions: { cursor: 'en el cursor', start: 'al principio', end: 'al final', after_selection: 'tras la selección', before_heading: 'antes de', section_start: 'al principio de', section_end: 'al final de' },
 		errors: {
@@ -1188,7 +1189,7 @@ const es: Dict = {
 				['Que el navegador no borre tus archivos', 'Ajustes → Almacenamiento → Persistencia: pide al navegador que conserve el almacenamiento.'],
 				['Hacer una copia o pasar a otro navegador', 'Ajustes → Almacenamiento → Exportar biblioteca (.zip). En el otro navegador: Importar biblioteca (.zip).'],
 				['Instalar como app', 'Ajustes → Acerca de → Instalar app. Se abre en su propia ventana y funciona sin conexión.'],
-				['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor.'],
+				['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor. Cuando te pregunte algo, haz clic en una respuesta o escribe la tuya (Otra respuesta…).'],
 				['Ayuda del editor abierto', 'El botón «?» de la cabecera del editor, o Ctrl+/.']
 			] as [string, string][],
 			library: [

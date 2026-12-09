@@ -1113,6 +1113,7 @@ const en = {
 		clipped: 'The file is large: only part of it was sent.',
 		selectionNone: 'No selection',
 		refs: { selection: 'Current selection', sheet: 'Sheet', column: 'Column', list: 'References', picking: 'Click or drag on the sheet to insert a reference · Esc cancels', hint: 'Type @ to insert a cell reference' },
+		ask: { send: 'Send', other: 'Other answer…' },
 		ops: { replaceSelection: 'Replace the selection', insert: 'Insert', replaceText: 'Replace text', replaceSection: 'Rewrite section', format: 'Format selection', action: 'Run', cells: 'Change cells', style: 'Format cells', condFormat: 'Conditional formatting', freeze: 'Freeze', addSheet: 'New sheet', addSlides: 'New slides', setText: 'Change text', notes: 'Speaker notes', deleteSlides: 'Delete slides', moveSlide: 'Move slide' },
 		positions: { cursor: 'at the cursor', start: 'at the start', end: 'at the end', after_selection: 'after the selection', before_heading: 'before', section_start: 'at the start of', section_end: 'at the end of' },
 		errors: {
@@ -1189,7 +1190,7 @@ const en = {
 				['Keep the browser from deleting your files', 'Settings → Storage → Persistence: ask the browser to keep the storage.'],
 				['Back up or move to another browser', 'Settings → Storage → Export library (.zip). In the other browser: Import library (.zip).'],
 				['Install as an app', 'Settings → About → Install app. It opens in its own window and works offline.'],
-				['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor.'],
+				['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor. When it asks you something, click an answer or type your own (Other answer…).'],
 				['Help for the open editor', 'The “?” button in the editor header, or Ctrl+/.']
 			] as [string, string][],
 			library: [

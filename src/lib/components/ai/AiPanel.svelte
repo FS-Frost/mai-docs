@@ -3,7 +3,8 @@
 	// with a preview and Accept / Reject. The editor-specific part comes from `adapter`.
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { ai, giveConsent, setModel } from '../../ai/settings.svelte.ts';
-	import { runTurn, trimHistory } from '../../ai/agent.ts';
+	import { ASK_TOOL, runTurn, trimHistory } from '../../ai/agent.ts';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { defaultModel, GeminiError, listModels } from '../../ai/gemini.ts';
 	import { deleteChat, listChats, newChat, saveChat, titleOf, type Chat, type ChatMsg } from '../../ai/chats.ts';
 	import { mdToHtml } from '../../ai/md.ts';
@@ -97,6 +98,10 @@
 		input = '';
 		busy = true;
 		streaming = '';
+		// A clicked option or typed text answers the question still open (the agent sends it as its result).
+		const open = openAsk();
+		if (open) open.answer = q;
+		multiPick.clear();
 		const user: ChatMsg = { role: 'user', text: q, at: Date.now() };
 		chat.messages.push(user);
 		if (!chat.title) chat.title = titleOf(q);
@@ -113,7 +118,7 @@
 				history: trimHistory($state.snapshot(chat.contents) as Chat['contents']),
 				user: decisionNote() + q,
 				system,
-				tools: adapter.tools,
+				tools: [...adapter.tools, ASK_TOOL],
 				signal: abort.signal,
 				onText: (s) => {
 					streaming = s;
@@ -121,7 +126,7 @@
 				}
 			});
 			chat.contents = r.history;
-			chat.messages.push({ role: 'model', text: r.text, ops: r.ops.length ? r.ops : undefined, status: r.ops.length ? 'pending' : undefined, usage: r.usage, at: Date.now() });
+			chat.messages.push({ role: 'model', text: r.text, ops: r.ops.length ? r.ops : undefined, status: r.ops.length ? 'pending' : undefined, ask: r.ask, usage: r.usage, at: Date.now() });
 		} catch (e) {
 			chat.messages.push({ role: 'model', text: '', error: errorText(e), at: Date.now() });
 		} finally {
@@ -132,6 +137,14 @@
 			void scrollDown();
 		}
 	}
+
+	/** The assistant's question waiting for an answer (only the last message can have one). */
+	function openAsk() {
+		const last = chat.messages.at(-1);
+		return last?.role === 'model' && last.ask && last.ask.answer === undefined ? last.ask : null;
+	}
+	/** Options ticked in a multiple-choice question. */
+	const multiPick = new SvelteSet<string>();
 
 	function decide(m: ChatMsg, ok: boolean) {
 		if (!m.ops) return;
@@ -297,6 +310,33 @@
 							<p class="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-bad">{m.error}</p>
 						{:else if m.text}
 							<div class="ai-md">{@html mdToHtml(m.text)}</div>
+						{/if}
+						{#if m.ask}
+							{@const q = m.ask}
+							{@const live = q.answer === undefined && i === chat.messages.length - 1 && !busy}
+							{@const chosen = q.answer === undefined ? [] : q.multi ? q.answer.split(', ') : [q.answer]}
+							<div class="mt-2" role="group" aria-label={q.question} data-ask>
+								<p class="mb-1.5 font-medium">{q.question}</p>
+								<div class="flex flex-wrap gap-1.5">
+									{#each q.options as o (o)}
+										{#if q.multi}
+											<label class="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs {chosen.includes(o) ? 'border-accent bg-accent-soft' : 'border-line'} {live ? 'cursor-pointer hover:bg-surface-2' : 'opacity-70'}">
+												<input type="checkbox" class="accent-[var(--c-accent)]" disabled={!live} checked={live ? multiPick.has(o) : chosen.includes(o)} onchange={(e) => ((e.currentTarget as HTMLInputElement).checked ? multiPick.add(o) : multiPick.delete(o))} />{o}
+											</label>
+										{:else}
+											<button class="rounded-full border px-2.5 py-1 text-xs {chosen.includes(o) ? 'border-accent bg-accent-soft' : 'border-line'} {live ? 'hover:bg-surface-2' : 'opacity-70'}" disabled={!live} aria-pressed={chosen.includes(o)} onclick={() => send(o)}>{o}</button>
+										{/if}
+									{/each}
+									{#if live}
+										{#if q.multi}
+											<button class="btn btn-primary !py-0.5 text-xs" disabled={!multiPick.size} onclick={() => send(q.options.filter((o) => multiPick.has(o)).join(', '))}>{t().ai.ask.send}</button>
+										{/if}
+										<button class="rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted hover:bg-surface-2" onclick={() => field?.focus()}>{t().ai.ask.other}</button>
+									{:else if q.answer !== undefined && !q.options.includes(q.answer) && !(q.multi && chosen.every((c) => q.options.includes(c)))}
+										<span class="rounded-full border border-accent bg-accent-soft px-2.5 py-1 text-xs">{q.answer}</span>
+									{/if}
+								</div>
+							</div>
 						{/if}
 						{#if m.ops?.length}
 							<div class="mt-2 rounded-lg border {m.status === 'pending' ? 'border-accent' : 'border-line'} p-2">

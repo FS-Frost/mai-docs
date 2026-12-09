@@ -2,7 +2,7 @@
 // deleted with the file. The newest MAX_CHATS per file are kept.
 import { db, uid, type AiChatRecord } from '../storage/db.ts';
 import type { Content, Usage } from './gemini.ts';
-import type { ProposedOp } from './agent.ts';
+import type { AskSpec, ProposedOp } from './agent.ts';
 
 export const MAX_CHATS = 20;
 
@@ -16,6 +16,8 @@ export type ChatMsg = {
 	error?: string;
 	/** The model was told how the proposal was decided. */
 	noted?: boolean;
+	/** Clarifying question with options (ask_user); `answer` set when the user replied. */
+	ask?: AskSpec;
 	at: number;
 };
 

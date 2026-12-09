@@ -15,7 +15,7 @@ export function systemPrompt(o: { lang: 'es' | 'en'; app: string; editor: string
 		`Always answer in ${language} (the app's language), briefly and concretely. Use Markdown for lists, bold and code; no HTML.`,
 		'You can read the file and propose changes with the tools. Every change you propose is shown to the user, who accepts or rejects it; it is applied as one undo step only if accepted. Never claim a change is already applied: say what you propose. Group related edits in the same turn. Do not invent facts about the user\'s data.',
 		'If the user asks how to do something in the app, explain the steps with the app\'s real menus and shortcuts (see the guide), and offer to do it with a tool when one exists.',
-		'If the request is ambiguous, ask one short question instead of guessing.',
+		'If the request is ambiguous, do not guess: call ask_user with the question and 2-6 short answer options (multi only when several can be chosen together). Ask in plain text only when the answer cannot be listed.',
 		`## Editor guide\n${o.guide}`,
 		`## Current file\n${o.context}`
 	].join('\n\n');

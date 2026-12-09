@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { getSchema } from '@tiptap/core';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { defaultModel, errorFrom, GeminiError, listModels, mergeParts, parseSSE, streamGenerate, type Part } from '../src/lib/ai/gemini.ts';
-import { PROPOSED_NOTE, runTurn, trimHistory, type Tool } from '../src/lib/ai/agent.ts';
+import { ASK_TOOL, askSpec, pendingAsk, PROPOSED_NOTE, runTurn, trimHistory, type Tool } from '../src/lib/ai/agent.ts';
 import { mdToHtml } from '../src/lib/ai/md.ts';
 import { clip, systemPrompt } from '../src/lib/ai/prompt.ts';
 import { deleteChats, listChats, MAX_CHATS, newChat, saveChat } from '../src/lib/ai/chats.ts';
@@ -214,5 +214,69 @@ describe('document edit ops', () => {
 		expect(md(moved.apply(tr))).toContain('Chao.');
 		expect(sectionOf(moved.doc, 'Fin')?.level).toBe(2);
 		void TextSelection;
+	});
+});
+
+describe('agent: clarifying questions (ask_user)', () => {
+	const ask = (args: Record<string, unknown>, id?: string) => ({ functionCall: { name: 'ask_user', args, ...(id ? { id } : {}) } });
+	test('options are normalized and validated', () => {
+		expect(askSpec({ question: ' ¿En qué? ', options: [' Dinero', 'Porcentaje', 'Dinero', ''] })).toEqual({ question: '¿En qué?', options: ['Dinero', 'Porcentaje'] });
+		expect(askSpec({ question: 'q', options: ['a', 'b'], multi: true })).toEqual({ question: 'q', options: ['a', 'b'], multi: true });
+		expect(() => askSpec({ question: 'q', options: ['solo'] })).toThrow();
+		expect(() => askSpec({ question: 'q', options: ['1', '2', '3', '4', '5', '6', '7'] })).toThrow();
+		expect(() => askSpec({ question: '', options: ['a', 'b'] })).toThrow();
+		expect(() => askSpec({ question: 'q', options: ['a', 'x'.repeat(81)] })).toThrow();
+	});
+	test('ask_user ends the turn without calling the model again; the answer goes back as its result', async () => {
+		const reads: unknown[] = [];
+		const tools: Tool[] = [{ decl: { name: 'get_doc', description: '' }, kind: 'read', run: () => (reads.push(1), 'DOC') }, ASK_TOOL];
+		const first = fakeFetch([[{ text: 'Una duda.' }, ask({ question: '¿Porcentaje o dinero?', options: ['Porcentaje', 'Dinero'] }, 'c1')]]);
+		const r = await runTurn({ key: 'K', model: 'm', history: [], user: 'diferencia', system: 'S', tools, fetchFn: first.fn });
+		expect(first.calls.length).toBe(1);
+		expect(r.ask).toEqual({ question: '¿Porcentaje o dinero?', options: ['Porcentaje', 'Dinero'] });
+		expect(r.text).toBe('Una duda.');
+		expect(r.history.map((c) => c.role)).toEqual(['user', 'model']);
+		expect(pendingAsk(r.history)).toEqual({ id: 'c1', after: undefined });
+		const second = fakeFetch([[{ text: 'Hecho en dinero.' }]]);
+		const r2 = await runTurn({ key: 'K', model: 'm', history: r.history, user: 'Dinero', system: 'S', tools, fetchFn: second.fn });
+		const sent = JSON.parse(String(second.calls[0].init.body)).contents;
+		expect(sent.at(-1)).toEqual({ role: 'user', parts: [{ functionResponse: { name: 'ask_user', response: { answer: 'Dinero' }, id: 'c1' } }] });
+		expect(r2.ask).toBeUndefined();
+		expect(pendingAsk(r2.history)).toBeNull();
+		// The first turn's history is not modified.
+		expect(r.history.length).toBe(2);
+	});
+	test('other calls in the same step are answered; the answer joins their response turn', async () => {
+		const tools: Tool[] = [{ decl: { name: 'get_doc', description: '' }, kind: 'read', run: () => 'DOC' }, ASK_TOOL];
+		const first = fakeFetch([[{ functionCall: { name: 'get_doc', args: {} } }, ask({ question: 'q', options: ['a', 'b'], multi: true }), ask({ question: 'otra', options: ['x', 'y'] })]]);
+		const r = await runTurn({ key: 'K', model: 'm', history: [], user: 'hola', system: 'S', tools, fetchFn: first.fn });
+		expect(r.ask?.multi).toBe(true);
+		expect(r.history.map((c) => c.role)).toEqual(['user', 'model', 'user']);
+		const resp = r.history[2].parts.map((p) => [p.functionResponse?.name, Object.keys(p.functionResponse?.response ?? {})[0]]);
+		expect(resp).toEqual([['get_doc', 'result'], ['ask_user', 'error']]);
+		const second = fakeFetch([[{ text: 'ok' }]]);
+		await runTurn({ key: 'K', model: 'm', history: r.history, user: 'a, b', system: 'S', tools, fetchFn: second.fn });
+		const sent = JSON.parse(String(second.calls[0].init.body)).contents;
+		expect(sent.length).toBe(3);
+		expect(sent[2].parts.map((p: { functionResponse: { name: string } }) => p.functionResponse.name)).toEqual(['get_doc', 'ask_user', 'ask_user']);
+		expect(sent[2].parts[2].functionResponse.response).toEqual({ answer: 'a, b' });
+	});
+	test('an invalid ask is an error for the model and the turn goes on', async () => {
+		const first = fakeFetch([[ask({ question: 'q', options: ['solo'] })], [{ text: '¿En qué formato?' }]]);
+		const r = await runTurn({ key: 'K', model: 'm', history: [], user: 'hola', system: 'S', tools: [ASK_TOOL], fetchFn: first.fn });
+		expect(first.calls.length).toBe(2);
+		expect(r.ask).toBeUndefined();
+		expect(r.text).toBe('¿En qué formato?');
+		expect(pendingAsk(r.history)).toBeNull();
+	});
+	test('trimming never starts at an answer', () => {
+		const h = [
+			{ role: 'user' as const, parts: [{ text: 'a' }] },
+			{ role: 'model' as const, parts: [ask({ question: 'q', options: ['x', 'y'] })] },
+			{ role: 'user' as const, parts: [{ functionResponse: { name: 'ask_user', response: { answer: 'x' } } }] },
+			{ role: 'model' as const, parts: [{ text: 'b' }] }
+		];
+		expect(trimHistory(h, 2)).toEqual([]);
+		expect(trimHistory(h, 4)).toBe(h);
 	});
 });
