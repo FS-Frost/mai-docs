@@ -6,6 +6,7 @@
 	// Context menu at a point (right click / long press). Kept inside the viewport; closes on outside pointer,
 	// Escape, scroll, resize, blur, or after an item runs (call close()). Arrow keys move between items.
 	import type { Snippet } from 'svelte';
+	import { placeAt } from '../client/place.ts';
 
 	let { at, onclose, children, label }: { at: MenuAt | null; onclose: () => void; children: Snippet<[() => void]>; label?: string } = $props();
 
@@ -26,11 +27,7 @@
 		// Place after layout: flip left/up when the panel would leave the viewport.
 		queueMicrotask(() => {
 			if (!panel) return;
-			const w = panel.offsetWidth;
-			const h = panel.offsetHeight;
-			const left = x + w + 8 > innerWidth ? Math.max(8, x - w) : x;
-			const top = y + h + 8 > innerHeight ? Math.max(8, Math.min(y - h, innerHeight - h - 8)) : y;
-			pos = { left, top, maxH: innerHeight - 16 };
+			pos = { ...placeAt(x, y, panel.offsetWidth, panel.offsetHeight, innerWidth, innerHeight), maxH: innerHeight - 16 };
 			panel.querySelector<HTMLElement>('.menu-item:not([disabled])')?.focus({ preventScroll: true });
 		});
 		const onDown = (e: PointerEvent) => {

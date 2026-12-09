@@ -6,14 +6,15 @@ import type { AiAdapter, PreviewItem } from './types.ts';
 import { cellChanges, condRule, rangeTsv, resolveTarget, stylePatch, usedRange } from './sheet-ops.ts';
 import { clip } from './prompt.ts';
 import { colIndex, rangeA1, rangeSize, type Range } from '../sheets/addr.ts';
-import { styleIndex } from '../sheets/model.ts';
+import { styleIndex, usedRange as usedValues } from '../sheets/model.ts';
+import { headerItems, type RefItem } from './chat-refs.ts';
 import type { SheetView } from '../sheets/view.svelte.ts';
 import { i18n, t } from '../i18n/index.svelte.ts';
 
 export const SHEET_ACTIONS = ['export_xlsx', 'export_csv', 'print', 'find_replace', 'version_history', 'conditional_format_panel', 'validation_panel'] as const;
 export type SheetAction = (typeof SHEET_ACTIONS)[number];
 
-const GUIDE = `Spreadsheet editor (like Google Sheets). Menus: File (version history, export .xlsx/.csv, print/PDF Ctrl+P), toolbar (undo, format painter, number formats, bold/italic, colors, borders, alignment, wrap, merge, filters, sort, charts, images, data cleanup, data validation, conditional formatting), right click on cells/headers (insert/delete rows and columns, hide, paste special), sheet tabs at the bottom, find & replace Ctrl+F/Ctrl+H, freeze rows/columns, zoom (Ctrl+wheel). Changes save automatically.
+const GUIDE = `Spreadsheet editor (like Google Sheets). Menus: File (version history, export .xlsx/.csv, print/PDF Ctrl+P), toolbar (undo, format painter, number formats, bold/italic, colors, borders, alignment, wrap, merge, filters, sort, charts, images, Data menu = conditional formatting, data validation, remove duplicates, split text, trim spaces), right click on cells/headers (insert/delete rows and columns, hide, paste special), sheet tabs at the bottom, find & replace Ctrl+F/Ctrl+H, freeze rows/columns, zoom (Ctrl+wheel). Changes save automatically.
 Rules for tools:
 - Formulas you write are ALWAYS canonical: English function names, "," between arguments, "." decimals, starting with "=" (e.g. "=SUMIF(A2:A20,\\"Food\\",C2:C20)"). The app shows them in the user's language. Numbers go as JSON numbers, not strings; dates as "YYYY-MM-DD" strings.
 - set_cells writes a block of rows starting at the top-left cell of \`range\`. Keep existing data unless asked; check what is there (context or get_range) before overwriting.
@@ -223,6 +224,29 @@ export function sheetAdapter(o: { view: () => SheetView | null; actions: Record<
 			if (!view) return '';
 			const g = view.primary;
 			return `${view.sheet.name}!${rangeA1(g)} (${rangeSize(g)})`;
+		},
+		refs: {
+			items: () => {
+				const view = o.view();
+				if (!view) return [];
+				const s = view.sheet;
+				const g = view.primary;
+				const sel = rangeA1(view.book.clampRanges(s, [g])[0] ?? g);
+				const tr = t().ai.refs;
+				const items: RefItem[] = [{ kind: 'selection', label: tr.selection, detail: sel, insert: sel }];
+				items.push(...headerItems(usedValues(s, true), (r, c) => view.book.text(s, r, c)).map((h) => ({ ...h, detail: `${tr.column} · ${h.detail}` })));
+				for (const other of view.book.wb.sheets) items.push({ kind: 'sheet', label: other.name, detail: tr.sheet, insert: other.name });
+				return items;
+			},
+			mark: (text) => {
+				const view = o.view();
+				if (view) view.chatText = text;
+			},
+			pick: (onref) => {
+				const view = o.view();
+				if (!view) return;
+				view.chatPick = onref ? { home: view.sheet.name, onref } : null;
+			}
 		}
 	};
 }

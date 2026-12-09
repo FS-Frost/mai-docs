@@ -27,6 +27,7 @@
 	import { chartData, resolveRange } from '#lib/sheets/charts.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Menu from '#lib/components/Menu.svelte';
+	import ContextMenu from '#lib/components/ContextMenu.svelte';
 	import { Book, type PasteMode } from '#lib/sheets/book.svelte.ts';
 	import { SheetView } from '#lib/sheets/view.svelte.ts';
 	import * as A from '#lib/sheets/actions.ts';
@@ -311,7 +312,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKey} onkeydowncapture={(e) => isHelpKey(e) && (e.preventDefault(), e.stopPropagation(), toggleHelp())} onpointerdown={(e) => ctxMenu && !(e.target as HTMLElement).closest('[data-ctx-menu]') && (ctxMenu = null)} />
+<svelte:window onkeydown={onKey} onkeydowncapture={(e) => isHelpKey(e) && (e.preventDefault(), e.stopPropagation(), toggleHelp())} />
 <svelte:head><title>{meta?.title ?? t().kind.sheet} — {t().app.name}</title></svelte:head>
 
 {#if missing}
@@ -398,9 +399,11 @@
 	</div>
 {/if}
 
-{#if ctxMenu && view}
+<ContextMenu at={view ? ctxMenu : null} onclose={() => (ctxMenu = null)}>
+	{#snippet children()}
+	{#if view && ctxMenu}
 	{@const v = view}
-	<div data-ctx-menu class="menu fixed" style="left:{Math.min(ctxMenu.x, innerWidth - 230)}px;top:{Math.min(ctxMenu.y, innerHeight - 380)}px" role="menu">
+	<div data-ctx-menu class="contents">
 		<button class="menu-item" disabled={readonly} onclick={() => clipboardAction('cut')}>{t().sheet.cut}<span class="ml-auto text-xs text-faint">Ctrl+X</span></button>
 		<button class="menu-item" onclick={() => clipboardAction('copy')}>{t().sheet.copy}<span class="ml-auto text-xs text-faint">Ctrl+C</span></button>
 		<button class="menu-item" disabled={readonly} onclick={() => clipboardAction('paste')}>{t().sheet.paste}<span class="ml-auto text-xs text-faint">Ctrl+V</span></button>
@@ -411,22 +414,22 @@
 		<button class="menu-item !pl-6" disabled={readonly} onclick={() => clipboardAction('transpose')}>{t().sheet.pasteTranspose}</button>
 		{#if !readonly}
 			<div class="my-1 border-t border-line"></div>
-			{#if ctxMenu.kind !== 'col'}
+			{#if ctxMenu?.kind !== 'col'}
 				<button class="menu-item" onclick={() => act(() => A.insert(v, 'row', false))}><Icon name="rowAdd" size={16} />{t().sheet.insertRowAbove}</button>
 				<button class="menu-item" onclick={() => act(() => A.insert(v, 'row', true))}><Icon name="rowAdd" size={16} />{t().sheet.insertRowBelow}</button>
 			{/if}
-			{#if ctxMenu.kind !== 'row'}
+			{#if ctxMenu?.kind !== 'row'}
 				<button class="menu-item" onclick={() => act(() => A.insert(v, 'col', false))}><Icon name="colAdd" size={16} />{t().sheet.insertColLeft}</button>
 				<button class="menu-item" onclick={() => act(() => A.insert(v, 'col', true))}><Icon name="colAdd" size={16} />{t().sheet.insertColRight}</button>
 			{/if}
-			{#if ctxMenu.kind !== 'col'}<button class="menu-item text-bad" onclick={() => act(() => A.remove(v, 'row'))}>{t().sheet.deleteRows}</button>{/if}
-			{#if ctxMenu.kind !== 'row'}<button class="menu-item text-bad" onclick={() => act(() => A.remove(v, 'col'))}>{t().sheet.deleteCols}</button>{/if}
+			{#if ctxMenu?.kind !== 'col'}<button class="menu-item text-bad" onclick={() => act(() => A.remove(v, 'row'))}>{t().sheet.deleteRows}</button>{/if}
+			{#if ctxMenu?.kind !== 'row'}<button class="menu-item text-bad" onclick={() => act(() => A.remove(v, 'col'))}>{t().sheet.deleteCols}</button>{/if}
 			<div class="my-1 border-t border-line"></div>
 			<button class="menu-item" onclick={() => act(() => v.book.clear(v.sheet.id, v.ranges, 'contents'))}>{t().sheet.clearContents}</button>
 			<button class="menu-item" onclick={() => act(() => v.book.clear(v.sheet.id, v.ranges, 'formats'))}>{t().sheet.clearFormats}</button>
 			<button class="menu-item" onclick={() => act(() => ((cfOpen = true), (validationOpen = false)))}>{t().cf.title}…</button>
 			<button class="menu-item" onclick={() => act(() => ((validationOpen = true), (cfOpen = false)))}>{t().validation.title}…</button>
-			{#if ctxMenu.kind === 'cell' && cellImg(v)}
+			{#if ctxMenu?.kind === 'cell' && cellImg(v)}
 				{@const img = cellImg(v)!}
 				<div class="my-1 border-t border-line"></div>
 				<button class="menu-item" onclick={() => act(() => setCellImg(v, { ...img, fit: img.fit === 'contain' ? 'cover' : 'contain' }))}>{img.fit === 'contain' ? t().object.fitCover : t().object.fitContain}</button>
@@ -438,7 +441,7 @@
 				}}>{t().object.alt}</button>
 				<button class="menu-item text-bad" onclick={() => act(() => setCellImg(v, undefined))}>{t().object.removeImage}</button>
 			{/if}
-			{#if ctxMenu.kind === 'col'}
+			{#if ctxMenu?.kind === 'col'}
 				<button class="menu-item" onclick={() => act(() => v.book.resize(v.sheet.id, 'col', v.indices('col'), undefined))}>{t().sheet.autofit}</button>
 			{/if}
 			{#if ctxMenu?.kind === 'row' || ctxMenu?.kind === 'col'}
@@ -453,7 +456,9 @@
 			{/if}
 		{/if}
 	</div>
-{/if}
+	{/if}
+	{/snippet}
+</ContextMenu>
 
 {#if printOpen && view}
 	{@const g = view.primary}

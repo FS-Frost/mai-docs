@@ -40,6 +40,10 @@ export class SheetView {
 	focusTick = $state(0);
 	/** Formula reference picking while editing (range being dragged). */
 	pick = $state<Range | null>(null);
+	/** Assistant composer text: the references written in it are outlined on the grid. */
+	chatText = $state('');
+	/** Assistant "@" pick mode: grid clicks report a reference (relative to the `home` sheet) instead of selecting. */
+	chatPick = $state.raw<{ home: string; onref: (ref: string, done: boolean) => void } | null>(null);
 
 	/** Selected floating object (image/chart) id; while set, the keyboard acts on it. */
 	object = $state<string | null>(null);

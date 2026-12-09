@@ -16,6 +16,7 @@
 	import { editText } from '../../sheets/input.ts';
 	import { nowText } from '../../sheets/actions.ts';
 	import { highlightFormula } from '../../sheets/formula/highlight.ts';
+	import { refFor } from '../../ai/chat-refs.ts';
 	import { FUNCTION_NAMES } from '../../sheets/formula/functions.ts';
 	import { fnNameFor } from '../../sheets/formula/locale.ts';
 	import FormulaAssist from './FormulaAssist.svelte';
@@ -377,12 +378,14 @@
 	const multi = $derived(view.ranges.length > 1 || view.primary.r1 !== view.primary.r2 || view.primary.c1 !== view.primary.c2);
 
 	// References of the formula being typed, outlined in the same colors as in its text (FormulaText).
+	// Without a formula being typed: the references written in the assistant chat (unprefixed = the shown sheet).
 	const refRects = $derived.by(() => {
 		const e = view.edit;
-		if (!e || !e.text.startsWith('=')) return [];
-		const editSheet = book.sheet(e.sheetId);
+		const formula = !!e && e.text.startsWith('=');
+		if (!formula && !view.chatText) return [];
+		const editSheet = formula ? book.sheet(e!.sheetId) : sheet;
 		const seen = new Set<string>();
-		return highlightFormula(e.text)
+		return highlightFormula(formula ? e!.text : view.chatText, !formula)
 			.refs.filter((r) => !seen.has(r.key) && (seen.add(r.key), true))
 			.filter((r) => (r.sheet ? sheetByName(book.wb, r.sheet)?.id === sheet.id : editSheet?.id === sheet.id))
 			.map((r) => ({ ...rectOf(book.clampRanges(sheet, [r.range])[0] ?? r.range), color: r.color }));
@@ -640,6 +643,7 @@
 		| { kind: 'resize'; axis: 'row' | 'col'; index: number; start: number; startSize: number; pointerId: number }
 		| { kind: 'fill'; source: Range; pointerId: number }
 		| { kind: 'pick'; start: { r: number; c: number }; insertAt: number; insertLen: number; pointerId: number }
+		| { kind: 'chat'; start: { r: number; c: number }; ref: string; pointerId: number }
 		| { kind: 'touch'; x: number; y: number; hit: Hit; pointerId: number };
 
 	let drag = $state.raw<Drag | null>(null);
@@ -659,6 +663,15 @@
 			return; // let the browser scroll; select on pointerup if it was a tap
 		}
 		e.preventDefault();
+		// Assistant chat "@": the click / drag gives a reference to the chat; the grid selection does not change.
+		if (view.chatPick && !view.edit && h.area === 'cell') {
+			const ref = refFor({ r1: h.r, c1: h.c, r2: h.r, c2: h.c }, sheet.name, view.chatPick.home);
+			drag = { kind: 'chat', start: { r: h.r, c: h.c }, ref, pointerId: e.pointerId };
+			view.pick = { r1: h.r, c1: h.c, r2: h.r, c2: h.c };
+			view.chatPick.onref(ref, false);
+			capture(e);
+			return;
+		}
 		// Picking a reference while typing a formula.
 		if (view.edit && h.area === 'cell' && sink && view.canPickRef(sink.value.slice(0, sink.selectionStart ?? sink.value.length))) {
 			const ref = refText(h.r, h.c);
@@ -771,6 +784,14 @@
 			if (!dr && !dc) fillTarget = null;
 			else if (Math.abs(dr) >= Math.abs(dc)) fillTarget = dr > 0 ? { ...s, r2: h.r } : { ...s, r1: h.r };
 			else fillTarget = dc > 0 ? { ...s, c2: h.c } : { ...s, c1: h.c };
+		} else if (drag.kind === 'chat') {
+			const g = { r1: Math.min(drag.start.r, h.r), c1: Math.min(drag.start.c, h.c), r2: Math.max(drag.start.r, h.r), c2: Math.max(drag.start.c, h.c) };
+			view.pick = g;
+			const ref = refFor(g, sheet.name, view.chatPick?.home ?? sheet.name);
+			if (ref !== drag.ref) {
+				drag.ref = ref;
+				view.chatPick?.onref(ref, false);
+			}
 		} else if (drag.kind === 'pick') {
 			const g = { r1: Math.min(drag.start.r, h.r), c1: Math.min(drag.start.c, h.c), r2: Math.max(drag.start.r, h.r), c2: Math.max(drag.start.c, h.c) };
 			view.pick = g;
@@ -791,6 +812,12 @@
 				view.select({ r: d.hit.r, c: d.hit.c });
 				view.focusTick++;
 			}
+			return;
+		}
+		if (d.kind === 'chat') {
+			// Focus goes back to the chat (the callback), not to the grid.
+			view.pick = null;
+			view.chatPick?.onref(d.ref, true);
 			return;
 		}
 		if (d.kind === 'resize') {
@@ -898,6 +925,9 @@
 		if (h.area === 'cell' && !view.ranges.some((g) => h.r >= g.r1 && h.r <= g.r2 && h.c >= g.c1 && h.c <= g.c2)) view.select({ r: h.r, c: h.c });
 		if (h.area === 'col' && !fullSel('col', h.c)) view.selectCols(h.c, h.c);
 		if (h.area === 'row' && !fullSel('row', h.r)) view.selectRows(h.r, h.r);
+		// The right click may have focused the scroll container: give focus back to the sink first, so the menu returns it
+		// there when it closes (a focused scroller turns arrow keys into native scrolling).
+		sink?.focus({ preventScroll: true });
 		oncontext(e, h.area === 'cell' ? 'cell' : h.area);
 	}
 

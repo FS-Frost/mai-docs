@@ -5,6 +5,7 @@
 	import type { SheetView } from '../../sheets/view.svelte.ts';
 	import { t } from '../../i18n/index.svelte.ts';
 	import Icon from '../Icon.svelte';
+	import { placeAt } from '../../client/place.ts';
 
 	let { view, col, x, y, onclose }: { view: SheetView; col: number; x: number; y: number; onclose: () => void } = $props();
 
@@ -12,6 +13,14 @@
 	const sheet = untrack(() => book.active);
 	const values = untrack(() => distinctValues(sheet, col, (r, c) => book.text(sheet, r, c)));
 	const current = untrack(() => sheet.filter?.criteria[col]);
+
+	// Measured after layout so a tall panel opened near the bottom flips up instead of leaving the screen.
+	let panel = $state<HTMLDivElement>();
+	let pos = $state(untrack(() => ({ left: x, top: y + 2 })));
+	$effect(() => {
+		if (!panel) return;
+		pos = placeAt(x, y + 2, panel.offsetWidth, panel.offsetHeight, innerWidth, innerHeight);
+	});
 
 	let checked = $state(new Set(current?.values ?? values));
 	let search = $state('');
@@ -71,7 +80,7 @@
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 
 <div class="fixed inset-0 z-40" role="presentation" onpointerdown={onclose}></div>
-<div class="menu fixed z-50 w-64 p-2" style="left:{Math.min(x, innerWidth - 264)}px;top:{Math.min(y + 2, innerHeight - 420)}px" role="dialog" aria-label={t().sheet.filter}>
+<div bind:this={panel} class="menu fixed z-50 w-64 overflow-y-auto p-2" style="left:{pos.left}px;top:{pos.top}px;max-height:{innerHeight - 16}px" role="dialog" aria-label={t().sheet.filter}>
 	<button class="menu-item rounded" onclick={() => sort(false)}><Icon name="sortAsc" size={16} />{t().sheet.sortAsc}</button>
 	<button class="menu-item rounded" onclick={() => sort(true)}><Icon name="sortDesc" size={16} />{t().sheet.sortDesc}</button>
 	<div class="my-2 border-t border-line"></div>

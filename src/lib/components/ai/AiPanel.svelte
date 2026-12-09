@@ -15,6 +15,8 @@
 	import Icon from '../Icon.svelte';
 	import Menu from '../Menu.svelte';
 	import SlideView from '../slides/SlideView.svelte';
+	import FormulaText from '../sheets/FormulaText.svelte';
+	import { filterItems, mentionAt, type Mention, type RefItem } from '../../ai/chat-refs.ts';
 
 	/** tick: any reactive value that changes with the editor's state (selection, revision), to refresh the selection hint. */
 	let { fileId, title, adapter, onclose, tick: tickDep = 0 }: { fileId: string; title: string; adapter: AiAdapter; onclose: () => void; tick?: unknown } = $props();
@@ -162,7 +164,84 @@
 		if (c.id === chat.id) chat = chats[0] ?? newChat(fileId);
 	}
 
+	// ---------- Cell references (sheets): "@" suggestions, picking on the grid, colored references ----------
+
+	const refs = $derived(adapter.refs);
+	let caret = $state(0);
+	let scrollTop = $state(0);
+	/** "@" whose list was closed with Esc (its index), so it stays closed while the user keeps typing. */
+	let dismissed = $state(-1);
+	/** Text range being replaced by a grid pick in progress (the "@…" first, then the reference). */
+	let pickSpan = $state.raw<{ from: number; to: number } | null>(null);
+	let active = $state(0);
+	const trackCaret = () => field && (caret = field.selectionStart ?? 0);
+
+	const mention = $derived.by((): Mention | null => {
+		if (!refs || busy) return null;
+		const m = mentionAt(input, caret);
+		return m && m.from !== dismissed ? m : null;
+	});
+	const refItems = $derived.by((): RefItem[] => (mention && refs ? (void tickDep, filterItems(refs.items(), mention.query)) : []));
+	$effect(() => {
+		void refItems;
+		active = 0;
+	});
+
+	function placeCaret(at: number) {
+		caret = at;
+		void tick().then(() => {
+			field?.focus();
+			field?.setSelectionRange(at, at);
+		});
+	}
+
+	function chooseRef(item: RefItem) {
+		const m = mention;
+		if (!m) return;
+		const after = input.slice(m.to);
+		const sep = /^\s/.test(after) ? '' : ' ';
+		input = input.slice(0, m.from) + item.insert + sep + after;
+		placeCaret(m.from + item.insert.length + sep.length);
+	}
+
+	/** Grid pick: the reference replaces the "@…" (and then itself while the drag grows); done = pointer released. */
+	function onGridRef(ref: string, done: boolean) {
+		const span = pickSpan ?? (mention ? { from: mention.from, to: mention.to } : null);
+		if (!span) return;
+		const after = input.slice(span.to);
+		input = input.slice(0, span.from) + ref + after;
+		pickSpan = done ? null : { from: span.from, to: span.from + ref.length };
+		if (done) {
+			const sep = /^\s/.test(after) ? '' : ' ';
+			input = input.slice(0, span.from + ref.length) + sep + after;
+			placeCaret(span.from + ref.length + sep.length);
+		}
+	}
+
+	// Pick mode while an "@" is open (or a pick drag is running); references outlined on the grid.
+	$effect(() => {
+		const r = refs;
+		if (!r) return;
+		r.pick(mention || pickSpan ? onGridRef : null);
+	});
+	$effect(() => {
+		refs?.mark(input);
+	});
+	onDestroy(() => {
+		refs?.pick(null);
+		refs?.mark('');
+	});
+
 	function key(e: KeyboardEvent) {
+		if (mention && (e.key === 'Escape' || (refItems.length && ['ArrowDown', 'ArrowUp', 'Tab', 'Enter'].includes(e.key)))) {
+			e.preventDefault();
+			e.stopPropagation();
+			if (e.key === 'Escape') dismissed = mention.from;
+			else if (e.key === 'ArrowDown') active = (active + 1) % refItems.length;
+			else if (e.key === 'ArrowUp') active = (active - 1 + refItems.length) % refItems.length;
+			else chooseRef(refItems[active]);
+			return;
+		}
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault();
 			void send();
@@ -287,9 +366,52 @@
 		{/if}
 
 		<div class="border-t border-line p-2">
-			<p class="mb-1 truncate px-1 text-[0.7rem] text-faint">{sel || t().ai.selectionNone} · {ai.model}</p>
-			<div class="flex items-end gap-1">
-				<textarea bind:this={field} bind:value={input} rows="2" class="input max-h-40 min-h-[2.5rem] flex-1 resize-none !py-1.5 text-sm [field-sizing:content]" placeholder={t().ai.placeholder} aria-label={t().ai.placeholder} onkeydown={key}></textarea>
+			{#if mention}
+				<p class="mb-1 truncate px-1 text-[0.7rem] text-accent" role="status">{t().ai.refs.picking}</p>
+			{:else}
+				<p class="mb-1 truncate px-1 text-[0.7rem] text-faint" title={refs ? t().ai.refs.hint : undefined}>{sel || t().ai.selectionNone} · {ai.model}</p>
+			{/if}
+			<div class="relative flex items-end gap-1">
+				{#if mention && refItems.length}
+					<div class="menu absolute right-10 bottom-full left-0 z-20 mb-1 max-h-64 overflow-y-auto" role="listbox" aria-label={t().ai.refs.list} data-ref-list>
+						{#each refItems as it, i (it.kind + it.label + it.insert)}
+							<button
+								class="menu-item w-full"
+								role="option"
+								aria-selected={i === active}
+								class:bg-surface-2={i === active}
+								onmousedown={(e) => e.preventDefault()}
+								onclick={() => chooseRef(it)}
+								onmouseenter={() => (active = i)}
+							>
+								<span class="min-w-0 flex-1 truncate">{it.label}</span>
+								<span class="shrink-0 font-mono text-xs text-faint">{it.detail}</span>
+							</button>
+						{/each}
+					</div>
+				{/if}
+				<div class="relative min-w-0 flex-1">
+					{#if refs && input}
+						<FormulaText text={input} prose class="input pointer-events-none absolute inset-0 overflow-hidden !border-transparent !py-1.5 text-sm break-words whitespace-pre-wrap" style="padding-top:calc(0.375rem - {scrollTop}px)" />
+					{/if}
+					<textarea
+						bind:this={field}
+						bind:value={input}
+						rows="2"
+						class="input relative block max-h-40 min-h-[2.5rem] w-full resize-none !py-1.5 text-sm [field-sizing:content] {refs && input ? '!bg-transparent text-transparent caret-fg' : ''}"
+						placeholder={t().ai.placeholder}
+						aria-label={t().ai.placeholder}
+						aria-autocomplete={refs ? 'list' : undefined}
+						onkeydown={key}
+						oninput={trackCaret}
+						onkeyup={trackCaret}
+						onclick={trackCaret}
+						onselect={trackCaret}
+						onblur={() => !pickSpan && (dismissed = mention?.from ?? dismissed)}
+						onfocus={() => ((dismissed = -1), trackCaret())}
+						onscroll={(e) => (scrollTop = (e.currentTarget as HTMLTextAreaElement).scrollTop)}
+					></textarea>
+				</div>
 				{#if busy}
 					<button class="btn !px-2" title={t().ai.stop} aria-label={t().ai.stop} onclick={() => abort?.abort()}><Icon name="stop" size={16} /></button>
 				{:else}

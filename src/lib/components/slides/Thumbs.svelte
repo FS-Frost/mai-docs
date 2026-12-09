@@ -7,6 +7,7 @@
 	import { t } from '../../i18n/index.svelte.ts';
 	import Icon from '../Icon.svelte';
 	import Menu from '../Menu.svelte';
+	import ContextMenu from '../ContextMenu.svelte';
 	import SlideView from './SlideView.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { addSection, removeSection, renameSection, sectionLabel } from './sections.ts';
@@ -18,6 +19,8 @@
 	let dragFrom = $state<number | null>(null);
 	let dropAt = $state<number | null>(null);
 	let menu = $state<{ i: number; x: number; y: number } | null>(null);
+	// Slide index of the open menu, kept after the menu closes (items close it before they act).
+	let menuIndex = $state(0);
 	/** Ids of the first slide of each collapsed section. */
 	const collapsed = new SvelteSet<string>();
 	const secs = $derived(deck.sections);
@@ -68,7 +71,6 @@
 	});
 </script>
 
-<svelte:window onpointerdown={(e) => menu && !(e.target as HTMLElement).closest('[data-thumb-menu]') && (menu = null)} />
 
 <nav class="no-print flex h-full w-52 shrink-0 flex-col border-r border-line bg-surface" aria-label={t().slides.thumbnails}>
 	<!-- Arrow keys move between slides; each item has its own button. -->
@@ -86,7 +88,8 @@
 						ondblclick={() => !readonly && renameSection(deck, i)}
 						oncontextmenu={(e) => {
 							e.preventDefault();
-							menu = { i, x: e.clientX, y: e.clientY };
+							menuIndex = i;
+						menu = { i, x: e.clientX, y: e.clientY };
 						}}
 					>
 						<Icon name={collapsed.has(s.id) ? 'chevronRight' : 'chevronDown'} size={12} />
@@ -126,6 +129,7 @@
 					oncontextmenu={(e) => {
 						e.preventDefault();
 						deck.go(i);
+						menuIndex = i;
 						menu = { i, x: e.clientX, y: e.clientY };
 					}}
 				>
@@ -151,9 +155,10 @@
 	{/if}
 </nav>
 
-{#if menu}
-	{@const i = menu.i}
-	<div data-thumb-menu class="menu fixed" style="left:{Math.min(menu.x, innerWidth - 220)}px;top:{Math.min(menu.y, innerHeight - 200)}px" role="menu">
+<ContextMenu at={menu} onclose={() => (menu = null)}>
+	{#snippet children()}
+	{@const i = menuIndex}
+	<div data-thumb-menu class="contents">
 		<button class="menu-item" disabled={readonly} onclick={() => ((menu = null), deck.addSlide('titleBody', i))}>{t().slides.newSlide}</button>
 		<button class="menu-item" disabled={readonly} onclick={() => ((menu = null), deck.duplicateSlide(i))}>{t().slides.duplicateSlide}</button>
 		<button class="menu-item" disabled={readonly} onclick={() => ((menu = null), deck.updateSlide((s) => ({ ...s, hidden: !s.hidden }), undefined, i))}>
@@ -168,4 +173,5 @@
 			<button class="menu-item" disabled={readonly} onclick={() => (removeSection(deck, i), (menu = null))}>{t().slides.removeSection}</button>
 		{/if}
 	</div>
-{/if}
+	{/snippet}
+</ContextMenu>

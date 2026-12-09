@@ -11,9 +11,15 @@ export type FormulaRef = { key: string; sheet?: string; range: Range; color: str
 const SHEET_WORD = /^[A-Za-z_À-ɏ][A-Za-z0-9_.À-ɏ]*!/;
 const REF = /^(\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)/;
 const WORDCH = /[A-Za-z0-9_.$À-ɏ]/;
+// Free text (assistant chat): only upper-case cells and cell ranges, so "mp3" or "10:30" are not references.
+const PROSE_REF = /^(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)/;
 
-/** `text` without the leading "=" is scanned; returns segments covering the whole text and the references found. */
-export function highlightFormula(text: string): { segs: Seg[]; refs: FormulaRef[] } {
+/**
+ * `text` without the leading "=" is scanned; returns segments covering the whole text and the references found.
+ * `prose`: free text (the assistant chat) — no "=" needed, double quotes are ordinary characters, an apostrophe
+ * only starts a sheet name when it is closed and followed by "!", and only upper-case cell references count.
+ */
+export function highlightFormula(text: string, prose = false): { segs: Seg[]; refs: FormulaRef[] } {
 	const segs: Seg[] = [];
 	const refs: FormulaRef[] = [];
 	const colors = new Map<string, string>();
@@ -22,13 +28,13 @@ export function highlightFormula(text: string): { segs: Seg[]; refs: FormulaRef[
 		if (plain) segs.push({ text: plain });
 		plain = '';
 	};
-	if (!text.startsWith('=')) return { segs: [{ text }], refs };
-	plain = '=';
-	let i = 1;
+	if (!prose && !text.startsWith('=')) return { segs: [{ text }], refs };
+	let i = prose ? 0 : 1;
+	plain = text.slice(0, i);
 	while (i < text.length) {
 		const ch = text[i];
 		// Strings: copied as they are.
-		if (ch === '"') {
+		if (ch === '"' && !prose) {
 			let j = i + 1;
 			while (j < text.length && !(text[j] === '"' && text[j + 1] !== '"')) j += text[j] === '"' ? 2 : 1;
 			plain += text.slice(i, j + 1);
@@ -46,6 +52,10 @@ export function highlightFormula(text: string): { segs: Seg[]; refs: FormulaRef[
 			if (text[j + 1] === '!') {
 				sheet = text.slice(i + 1, j).replace(/''/g, "'");
 				head = j + 2 - i;
+			} else if (prose) {
+				plain += ch;
+				i++;
+				continue;
 			} else {
 				plain += text.slice(i, j + 1);
 				i = j + 1;
@@ -59,7 +69,7 @@ export function highlightFormula(text: string): { segs: Seg[]; refs: FormulaRef[
 			}
 		}
 		if (sheet !== undefined || atStart) {
-			const m = REF.exec(text.slice(i + head));
+			const m = (prose ? PROSE_REF : REF).exec(text.slice(i + head));
 			const end = m ? i + head + m[0].length : 0;
 			const after = m ? text[end] : undefined;
 			const range = m ? parseRefText(m[0]) : null;

@@ -1,6 +1,7 @@
 // Editor adapters: what the assistant can see and do in each editor.
 import type { Tool, ProposedOp } from './agent.ts';
 import type { Slide, SlidesContent } from '../slides/model.ts';
+import type { RefItem } from './chat-refs.ts';
 
 export type PreviewItem = {
 	title: string;
@@ -30,4 +31,13 @@ export type AiAdapter = {
 	quick: () => QuickAction[];
 	/** Short description of the selection for the composer ("3 párrafos seleccionados"), or ''. */
 	selection: () => string;
+	/** Cell references in the chat (sheets): "@" suggestions, references drawn on the grid, picking on the grid. */
+	refs?: {
+		/** Candidates for "@": current selection, sheets, column headers. */
+		items: () => RefItem[];
+		/** The composer text, so the grid outlines the references written in it. */
+		mark: (text: string) => void;
+		/** While set, a click / drag on the grid reports the reference instead of selecting (done = pointer released). */
+		pick: (onref: ((ref: string, done: boolean) => void) | null) => void;
+	};
 };
