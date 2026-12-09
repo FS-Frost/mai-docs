@@ -615,7 +615,7 @@ export class Book {
 				const c = at.c + dc;
 				const prev = this.cell(s, r, c);
 				const style = styleOf(this.wb, prev);
-				const p = parseInput(text, this.locale, style.numFmt);
+				const p = parseInput(text, this.locale, style.numFmt, { paste: true });
 				const next: Cell = { s: prev?.s };
 				if (p.f) next.f = p.f;
 				else next.v = p.v;

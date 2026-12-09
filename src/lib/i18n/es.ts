@@ -1222,7 +1222,7 @@ const es: Dict = {
 			] as [string, string][],
 			sheets: [
 				['Escribir una fórmula', 'Escribe = y la función: aparecen sugerencias (Tab acepta) con una ficha de ayuda. Clic en celdas inserta su referencia; F4 la fija ($A$1).'],
-				['Formato de número', 'Botones Moneda, Porcentaje y decimales, o 123 → Formato de número (Personalizado… para tu propio código).'],
+				['Formato de número', 'Botones Moneda, Porcentaje y decimales, o 123 → Formato de número (Personalizado… para tu propio código). En una celda con porcentaje, 60 o 0,6 quedan como 60 %.'],
 				['Inmovilizar filas o columnas', 'Botón Inmovilizar → 1 o 2 filas o columnas, o hasta la celda actual.'],
 				['Ordenar y filtrar', 'Botones Ordenar A → Z / Z → A. Crear filtro y luego la ▼ de cada columna filtra por condición o por valores.'],
 				['Insertar o eliminar filas y columnas', 'Clic derecho en una celda o en la cabecera de una fila o columna.'],

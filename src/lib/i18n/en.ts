@@ -1223,7 +1223,7 @@ const en = {
 			] as [string, string][],
 			sheets: [
 				['Write a formula', 'Type = and the function: suggestions appear (Tab accepts) with a help card. Click cells to insert their reference; F4 fixes it ($A$1).'],
-				['Number format', 'Currency, Percent and decimals buttons, or 123 → Number format (Custom… for your own code).'],
+				['Number format', 'Currency, Percent and decimals buttons, or 123 → Number format (Custom… for your own code). In a percent cell, 60 or 0.6 become 60 %.'],
 				['Freeze rows or columns', 'Freeze button → 1 or 2 rows or columns, or up to the current cell.'],
 				['Sort and filter', 'Sort A → Z / Z → A buttons. Create filter, then the ▼ of each column filters by condition or by values.'],
 				['Insert or delete rows and columns', 'Right click a cell or a row or column header.'],

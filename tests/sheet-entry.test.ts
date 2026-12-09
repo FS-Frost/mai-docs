@@ -55,3 +55,24 @@ describe('Ctrl+D / Ctrl+R', () => {
 		expect(copyFillChanges(sheet(), { r1: 0, c1: 0, r2: 0, c2: 3 }, 'down')).toEqual([]);
 	});
 });
+
+describe('automatic percent entry (like Excel)', () => {
+	test('a plain number typed into a percent cell', () => {
+		expect(parseInput('60', 'es', '0%')).toEqual({ v: 0.6 });
+		expect(parseInput('0,6', 'es', '0%')).toEqual({ v: 0.6 });
+		expect(parseInput('-0,5', 'es', '0.00%')).toEqual({ v: -0.5 });
+		expect(parseInput('-50', 'en', '0.00%')).toEqual({ v: -0.5 });
+		expect(parseInput('1', 'en', '0%')).toEqual({ v: 0.01 });
+		expect(parseInput('0', 'en', '0%')).toEqual({ v: 0 });
+		expect(parseInput('12,5', 'es', '0.0%')).toEqual({ v: 0.125 });
+	});
+	test('typed % and other cells keep their value', () => {
+		expect(parseInput('60%', 'es', '0%')).toEqual({ v: 0.6 });
+		expect(parseInput('60', 'es', '#,##0.00')).toEqual({ v: 60 });
+		expect(parseInput('60', 'es', '"%"0')).toEqual({ v: 60 });
+		expect(parseInput('60', 'es')).toEqual({ v: 60 });
+	});
+	test('pasted text is not converted', () => {
+		expect(parseInput('60', 'es', '0%', { paste: true })).toEqual({ v: 60 });
+	});
+});

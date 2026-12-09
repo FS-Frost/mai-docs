@@ -211,7 +211,7 @@
 			{/if}
 			{#each chat.messages as m, i (i)}
 				{#if m.role === 'user'}
-					<div class="ml-8 rounded-lg bg-sel px-3 py-2 whitespace-pre-wrap">{m.text}</div>
+					<div class="ml-8 rounded-lg bg-accent-soft px-3 py-2 whitespace-pre-wrap">{m.text}</div>
 				{:else}
 					<div class="mr-4">
 						{#if m.error}

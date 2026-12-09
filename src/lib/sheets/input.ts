@@ -11,7 +11,14 @@ import type { Value } from './values.ts';
 
 export type Parsed = { v?: Value; f?: string; numFmt?: string };
 
-export function parseInput(text: string, locale: Locale, currentFmt?: string): Parsed {
+/** True when a number format shows a percentage (a `%` outside quoted text). */
+export const isPercentFmt = (fmt?: string) => !!fmt && fmt.replace(/"[^"]*"/g, '').replace(/\\./g, '').includes('%');
+
+/**
+ * `opts.paste`: pasted text keeps its plain numbers; typed input in a percent cell uses Excel's automatic percent
+ * entry (60 → 60 %, 0,6 → 60 %).
+ */
+export function parseInput(text: string, locale: Locale, currentFmt?: string, opts?: { paste?: boolean }): Parsed {
 	if (text === '') return { v: null };
 	if (text.startsWith("'")) return { v: text.slice(1) };
 	if (text.startsWith('=') && text.length > 1) {
@@ -42,7 +49,11 @@ export function parseInput(text: string, locale: Locale, currentFmt?: string): P
 	const p = parseValue(text.trim(), { locale });
 	if (p && typeof p.value === 'number' && Number.isFinite(p.value)) {
 		const numFmt = currentFmt ? undefined : formatForId(p.formatId, locale);
-		return numFmt ? { v: p.value, numFmt } : { v: p.value };
+		let v = p.value;
+		// Plain numbers (no %, date or currency typed) in a percent cell: |n| >= 1 is the percentage itself.
+		const plain = p.formatId === undefined || (p.formatId >= 1 && p.formatId <= 4);
+		if (!opts?.paste && plain && isPercentFmt(currentFmt) && Math.abs(v) >= 1) v = Number((v / 100).toPrecision(15));
+		return numFmt ? { v, numFmt } : { v };
 	}
 	return { v: text };
 }
