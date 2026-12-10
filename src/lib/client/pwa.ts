@@ -107,7 +107,8 @@ export function failedUpdate(current: string) {
 /** Last resort: remove the SW and the app cache (never the files) and reload from the network. */
 export async function forceReload() {
 	try {
-		for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+		// Only this app's worker: other sites share the GitHub Pages origin.
+		for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === `${location.origin}${base}/`) await r.unregister();
 		for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && !KEPT_CACHES.includes(k)) await caches.delete(k);
 	} catch {
 		/* reload anyway */

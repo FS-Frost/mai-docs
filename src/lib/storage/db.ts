@@ -41,10 +41,35 @@ interface Schema extends DBSchema {
 
 export type DB = IDBPDatabase<Schema>;
 
+export const DB_NAME = 'mai-docs';
+
 let dbp: Promise<DB> | undefined;
+let stopped = false;
+
+/** While the app data is being deleted (`storage/reset.ts`): never reopen the database in this tab. */
+export function stopDb() {
+	stopped = true;
+}
+
+/** Tests only: Bun shares modules between test files, so a reset test must turn the database back on. */
+export function resumeDb() {
+	stopped = false;
+}
+
+/** Closes this tab's connection so the database can be deleted. */
+export async function closeDb() {
+	const p = dbp;
+	dbp = undefined;
+	try {
+		(await p)?.close();
+	} catch {
+		/* never opened */
+	}
+}
 
 export function db(): Promise<DB> {
-	return (dbp ??= openDB<Schema>('mai-docs', 4, {
+	if (stopped) return Promise.reject(new Error('Mai Docs data is being deleted'));
+	return (dbp ??= openDB<Schema>(DB_NAME, 4, {
 		upgrade(d, old) {
 			// Additive versions: v1 = files/contents/blobs/handles, v2 = folders, v3 = versions, v4 = aiChats.
 			if (old < 2) d.createObjectStore('folders', { keyPath: 'id' });

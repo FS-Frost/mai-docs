@@ -19,6 +19,8 @@
 	import SlideView from '../slides/SlideView.svelte';
 	import FormulaText from '../sheets/FormulaText.svelte';
 	import { filterItems, mentionAt, type Mention, type RefItem } from '../../ai/chat-refs.ts';
+	import ImageViewer from './ImageViewer.svelte';
+	import { clampWidth, DEFAULT_W, dragWidth, keyWidth, maxWidth, MIN_W, readWidth, saveWidth } from '../../ai/panel-width.ts';
 
 	/** tick: any reactive value that changes with the editor's state (selection, revision), to refresh the selection hint. */
 	let { fileId, title, adapter, onclose, tick: tickDep = 0 }: { fileId: string; title: string; adapter: AiAdapter; onclose: () => void; tick?: unknown } = $props();
@@ -94,7 +96,44 @@
 	let preparing = $state(0);
 	let picker = $state<HTMLInputElement>();
 	let dragging = $state(false);
-	let viewer = $state<ChatImage | null>(null);
+	let viewer = $state<{ images: ChatImage[]; index: number } | null>(null);
+
+	// ---------- Width: drag the left edge (or ←/→ on the focused handle); double click = default; one global value ----------
+
+	let wanted = $state(readWidth());
+	let vw = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
+	const width = $derived(clampWidth(wanted, vw));
+	let resizing = $state(false);
+	let dragFrom: { x: number; w: number } | null = null;
+
+	function resizeDown(e: PointerEvent) {
+		if (e.button !== 0) return;
+		e.preventDefault();
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		dragFrom = { x: e.clientX, w: width };
+		resizing = true;
+	}
+	function resizeMove(e: PointerEvent) {
+		if (dragFrom) wanted = dragWidth(dragFrom.w, dragFrom.x, e.clientX, vw);
+	}
+	function resizeUp() {
+		if (!dragFrom) return;
+		dragFrom = null;
+		resizing = false;
+		saveWidth(wanted);
+	}
+	function resizeKey(e: KeyboardEvent) {
+		const w = keyWidth(width, e.key, vw);
+		if (w === null) return;
+		e.preventDefault();
+		e.stopPropagation();
+		wanted = w;
+		saveWidth(w);
+	}
+	function resizeReset() {
+		wanted = DEFAULT_W;
+		saveWidth(DEFAULT_W);
+	}
 
 	async function addFiles(files: File[]) {
 		const imgs = files.filter(isImageFile);
@@ -302,8 +341,11 @@
 	const sel = $derived((void tickDep, adapter.selection()));
 </script>
 
+<svelte:window onresize={() => (vw = window.innerWidth)} />
+
 <aside
-	class="no-print relative flex w-96 max-w-full shrink-0 flex-col border-l border-line bg-surface"
+	class="no-print relative flex max-w-full shrink-0 flex-col border-l border-line bg-surface"
+	style:width="{width}px"
 	aria-label={t().ai.title}
 	ondragover={(e) => {
 		if (!hasFiles(e) || !ai.key) return;
@@ -320,15 +362,37 @@
 		void addFiles([...(e.dataTransfer?.files ?? [])]);
 	}}
 >
+	<!-- Resize handle on the left edge: a grip always visible, accent line + ↔ cursor on hover/drag. Hidden on narrow screens (the panel takes the full width there). -->
+	<!-- A focusable separator is an ARIA widget (window splitter); Svelte's lint does not know that. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+	<div
+		class="group absolute inset-y-0 -left-1.5 z-20 hidden w-3 cursor-col-resize touch-none sm:block focus-visible:outline-none"
+		role="separator"
+		aria-orientation="vertical"
+		aria-label={t().ai.resize}
+		title={t().ai.resize}
+		aria-valuenow={width}
+		aria-valuemin={MIN_W}
+		aria-valuemax={maxWidth(vw)}
+		tabindex="0"
+		data-ai-resize
+		onpointerdown={resizeDown}
+		onpointermove={resizeMove}
+		onpointerup={resizeUp}
+		onpointercancel={resizeUp}
+		ondblclick={resizeReset}
+		onkeydown={resizeKey}
+	>
+		<div class="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 transition-colors {resizing ? 'bg-accent' : 'group-hover:bg-accent group-focus-visible:bg-accent'}"></div>
+		<div class="absolute top-1/2 left-1/2 flex h-8 w-2 -translate-x-1/2 -translate-y-1/2 justify-between rounded-full border border-line bg-surface px-px py-1.5 shadow-sm {resizing ? 'border-accent' : 'group-hover:border-accent group-focus-visible:border-accent'}" aria-hidden="true">
+			<span class="w-px rounded bg-muted"></span><span class="w-px rounded bg-muted"></span>
+		</div>
+	</div>
+	{#if resizing}<div class="fixed inset-0 z-50 cursor-col-resize" aria-hidden="true"></div>{/if}
 	{#if dragging}
 		<div class="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-lg border-2 border-dashed border-accent bg-accent-soft/80 text-sm font-medium text-accent">{t().ai.images.drop}</div>
 	{/if}
-	{#if viewer}
-		{@const v = viewer}
-		<div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-6" role="dialog" aria-modal="true" aria-label={v.name ?? t().ai.images.title} tabindex="-1" onclick={() => (viewer = null)} onkeydown={(e) => e.key === 'Escape' && (viewer = null)}>
-			<img src={imageUrl(v)} alt={v.name ?? ''} class="max-h-full max-w-full rounded shadow-lg" />
-		</div>
-	{/if}
+	{#if viewer}<ImageViewer images={viewer.images} index={viewer.index} onclose={() => (viewer = null)} />{/if}
 	<div class="flex items-center gap-1 border-b border-line px-3 py-2">
 		<Icon name="sparkles" size={16} />
 		<h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title={chat.title || t().ai.untitled}>{chat.title || t().ai.title}</h2>
@@ -371,7 +435,7 @@
 						{#if m.images?.length}
 							<div class="flex flex-wrap gap-1.5 {m.text ? 'mb-1.5' : ''}">
 								{#each m.images as img, k (k)}
-									<button class="overflow-hidden rounded ring-1 ring-line" title={img.name ?? t().ai.images.title} aria-label={img.name ?? t().ai.images.title} onclick={() => (viewer = img)}><img src={imageUrl(img)} alt={img.name ?? ''} class="block h-16 max-w-[8rem] object-cover" /></button>
+									<button class="overflow-hidden rounded ring-1 ring-line" title={img.name ?? t().ai.images.title} aria-label={img.name ?? t().ai.images.title} onclick={() => (viewer = { images: m.images ?? [], index: k })}><img src={imageUrl(img)} alt={img.name ?? ''} class="block h-16 max-w-[8rem] object-cover" /></button>
 								{/each}
 							</div>
 						{/if}{m.text}
@@ -487,7 +551,7 @@
 				<div class="mb-1.5 flex flex-wrap gap-1.5 px-1" data-attached>
 					{#each attached as img, k (k)}
 						<div class="relative">
-							<img src={imageUrl(img)} alt={img.name ?? ''} class="block h-12 max-w-[6rem] rounded object-cover ring-1 ring-line" />
+							<button class="block rounded" title={img.name ?? t().ai.images.title} aria-label={img.name ?? t().ai.images.title} onclick={() => (viewer = { images: attached, index: k })}><img src={imageUrl(img)} alt={img.name ?? ''} class="block h-12 max-w-[6rem] rounded object-cover ring-1 ring-line" /></button>
 							<button class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-muted shadow-sm hover:text-bad" title={t().ai.images.remove} aria-label={t().ai.images.remove} onclick={() => (attached = attached.filter((_, j) => j !== k))}><Icon name="x" size={12} /></button>
 						</div>
 					{/each}

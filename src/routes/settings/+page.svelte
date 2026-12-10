@@ -13,6 +13,7 @@
 	import { exportLibrary, importLibrary } from '#lib/files/backup.ts';
 	import { download } from '#lib/files/save.ts';
 	import AiSettings from '#lib/components/ai/AiSettings.svelte';
+	import ResetDataDialog from '#lib/components/settings/ResetDataDialog.svelte';
 
 	type Cat = 'general' | 'storage' | 'ai' | 'about';
 	const CATS: Cat[] = ['general', 'storage', 'ai', 'about'];
@@ -24,6 +25,7 @@
 	let cat = $state<Cat>(fromHash());
 	let usage = $state<{ used: number; quota: number } | null>(null);
 	let persisted = $state<boolean | null>(null);
+	let resetOpen = $state(false);
 
 	function pick(c: Cat) {
 		cat = c;
@@ -184,6 +186,9 @@
 							<button class="btn" onclick={backup}><Icon name="download" size={16} />{t().library.backupExport}</button>
 							<button class="btn" onclick={restore}><Icon name="upload" size={16} />{t().library.backupImport}</button>
 						</Row>
+						<Row label={t().settings.reset.label} hint={t().settings.reset.hint}>
+							<button class="btn text-bad" onclick={() => (resetOpen = true)} data-reset-open><Icon name="trash" size={16} />{t().settings.reset.button}</button>
+						</Row>
 					</div>
 				</div>
 			{:else if cat === 'ai'}
@@ -213,3 +218,5 @@
 		</section>
 	</div>
 </main>
+
+{#if resetOpen}<ResetDataDialog onclose={() => (resetOpen = false)} onbackup={backup} />{/if}

@@ -315,6 +315,21 @@ const en = {
 		spaceHint: 'Everything Mai Docs keeps in this browser: files, versions, conversations and the app itself.',
 		persistence: 'Persistence',
 		backupHint: 'A .zip with every file and folder, to move them to another browser or keep a copy.',
+		reset: {
+			label: 'Delete all Mai Docs data',
+			hint: 'Removes files, folders, versions, assistant chats, preferences and the offline copy of the app from this browser. Other sites on the same address (other GitHub Pages projects) are not touched.',
+			button: 'Delete all data…',
+			title: 'Delete all Mai Docs data?',
+			body: 'Every file, folder, version and assistant chat stored in this browser will be deleted, along with your preferences and the Gemini key. This cannot be undone. Other open Mai Docs tabs will reload.',
+			backupFirst: 'Download a backup first',
+			typeLabel: (w: string) => `Type ${w} to confirm`,
+			word: 'DELETE',
+			confirm: 'Delete everything',
+			working: 'Deleting…',
+			blocked: 'Another tab kept the data open, so it could not be deleted. Close the other Mai Docs tabs and try again.',
+			failed: 'The data could not be deleted.',
+			otherTab: 'Mai Docs data is being deleted in another tab. This page will reload.'
+		},
 		installHint2: 'Opens in its own window and works offline.',
 		versionLabel: 'Version',
 		offline: 'Offline use',
@@ -1114,7 +1129,8 @@ const en = {
 		selectionNone: 'No selection',
 		refs: { selection: 'Current selection', sheet: 'Sheet', column: 'Column', list: 'References', picking: 'Click or drag on the sheet to insert a reference · Esc cancels', hint: 'Type @ to insert a cell reference' },
 		ask: { send: 'Send', other: 'Other answer…' },
-		images: { attach: (n: number) => `Attach images (up to ${n}) · you can also paste or drop them`, remove: 'Remove image', drop: 'Drop images to attach them', notImage: 'Only images can be attached (PNG, JPEG, WebP, GIF, BMP).', tooMany: (n: number) => `Up to ${n} images per message.`, unreadable: 'That image could not be read.', title: 'Image' },
+		images: { attach: (n: number) => `Attach images (up to ${n}) · you can also paste or drop them`, remove: 'Remove image', drop: 'Drop images to attach them', notImage: 'Only images can be attached (PNG, JPEG, WebP, GIF, BMP).', tooMany: (n: number) => `Up to ${n} images per message.`, unreadable: 'That image could not be read.', title: 'Image', viewer: 'Image viewer', close: 'Close', prev: 'Previous image', next: 'Next image', count: (i: number, n: number) => `${i} of ${n}` },
+		resize: 'Resize the panel · drag, or ←/→ · double click = default width',
 		ops: { replaceSelection: 'Replace the selection', insert: 'Insert', replaceText: 'Replace text', replaceSection: 'Rewrite section', format: 'Format selection', action: 'Run', cells: 'Change cells', style: 'Format cells', condFormat: 'Conditional formatting', freeze: 'Freeze', addSheet: 'New sheet', addSlides: 'New slides', setText: 'Change text', notes: 'Speaker notes', deleteSlides: 'Delete slides', moveSlide: 'Move slide' },
 		positions: { cursor: 'at the cursor', start: 'at the start', end: 'at the end', after_selection: 'after the selection', before_heading: 'before', section_start: 'at the start of', section_end: 'at the end of' },
 		errors: {
@@ -1191,7 +1207,7 @@ const en = {
 				['Keep the browser from deleting your files', 'Settings → Storage → Persistence: ask the browser to keep the storage.'],
 				['Back up or move to another browser', 'Settings → Storage → Export library (.zip). In the other browser: Import library (.zip).'],
 				['Install as an app', 'Settings → About → Install app. It opens in its own window and works offline.'],
-				['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor. When it asks you something, click an answer or type your own (Other answer…). You can attach images (paste, drop or the image button) for it to see: a screenshot of a table, a chart, a photo.'],
+				['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor. When it asks you something, click an answer or type your own (Other answer…). You can attach images (paste, drop or the image button) for it to see: a screenshot of a table, a chart, a photo. Click an image to see it full size (←/→ for the next one). Drag the left edge of the panel to widen it; double click restores its width.'],
 				['Help for the open editor', 'The “?” button in the editor header, or Ctrl+/.']
 			] as [string, string][],
 			library: [
@@ -1205,7 +1221,8 @@ const en = {
 				['Delete and recover', 'Move to trash (Delete) asks first. In the Trash tab: Restore, Delete forever or Empty trash.'],
 				['Find a file', 'Search by title looks in the whole library. The tabs filter the open folder by type.'],
 				['See details', 'Right click → File information: size, dates and location.'],
-				['List or grid, sorting', 'The List / Grid buttons. In the list, click a column header to sort (again to reverse).']
+				['List or grid, sorting', 'The List / Grid buttons. In the list, click a column header to sort (again to reverse).'],
+				['Delete all Mai Docs data', 'Settings → Storage → Delete all data…: offers a backup first and asks you to type DELETE. Only Mai Docs data goes, not other sites on the same address.']
 			] as [string, string][],
 			docs: [
 				['Headings and styles', 'Paragraph style list (Normal text, Title, Subtitle, Heading 1–4), or Ctrl+Alt+1–3.'],

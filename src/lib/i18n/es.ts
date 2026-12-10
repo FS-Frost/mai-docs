@@ -315,6 +315,21 @@ const es: Dict = {
 		spaceHint: 'Todo lo que Mai Docs guarda en este navegador: archivos, versiones, conversaciones y la propia app.',
 		persistence: 'Persistencia',
 		backupHint: 'Un .zip con todos los archivos y carpetas, para llevarlos a otro navegador o guardar una copia.',
+		reset: {
+			label: 'Borrar todos los datos de Mai Docs',
+			hint: 'Elimina de este navegador archivos, carpetas, versiones, chats del asistente, preferencias y la copia sin conexión de la app. No toca otros sitios de la misma dirección (otros proyectos de GitHub Pages).',
+			button: 'Borrar todos los datos…',
+			title: '¿Borrar todos los datos de Mai Docs?',
+			body: 'Se borrarán todos los archivos, carpetas, versiones y chats del asistente guardados en este navegador, junto con tus preferencias y la clave de Gemini. No se puede deshacer. Las otras pestañas de Mai Docs abiertas se recargarán.',
+			backupFirst: 'Descargar primero una copia de seguridad',
+			typeLabel: (w: string) => `Escribe ${w} para confirmar`,
+			word: 'BORRAR',
+			confirm: 'Borrar todo',
+			working: 'Borrando…',
+			blocked: 'Otra pestaña mantuvo los datos abiertos y no se pudieron borrar. Cierra las otras pestañas de Mai Docs e inténtalo de nuevo.',
+			failed: 'No se pudieron borrar los datos.',
+			otherTab: 'Se están borrando los datos de Mai Docs en otra pestaña. Esta página se recargará.'
+		},
 		installHint2: 'Se abre en su propia ventana y funciona sin conexión.',
 		versionLabel: 'Versión',
 		offline: 'Uso sin conexión',
@@ -1113,7 +1128,8 @@ const es: Dict = {
 		selectionNone: 'Sin selección',
 		refs: { selection: 'Selección actual', sheet: 'Hoja', column: 'Columna', list: 'Referencias', picking: 'Haz clic o arrastra en la hoja para insertar una referencia · Esc cancela', hint: 'Escribe @ para insertar una referencia de celda' },
 		ask: { send: 'Enviar', other: 'Otra respuesta…' },
-		images: { attach: (n: number) => `Adjuntar imágenes (hasta ${n}) · también puedes pegarlas o arrastrarlas`, remove: 'Quitar imagen', drop: 'Suelta las imágenes para adjuntarlas', notImage: 'Solo se pueden adjuntar imágenes (PNG, JPEG, WebP, GIF, BMP).', tooMany: (n: number) => `Hasta ${n} imágenes por mensaje.`, unreadable: 'No se pudo leer esa imagen.', title: 'Imagen' },
+		images: { attach: (n: number) => `Adjuntar imágenes (hasta ${n}) · también puedes pegarlas o arrastrarlas`, remove: 'Quitar imagen', drop: 'Suelta las imágenes para adjuntarlas', notImage: 'Solo se pueden adjuntar imágenes (PNG, JPEG, WebP, GIF, BMP).', tooMany: (n: number) => `Hasta ${n} imágenes por mensaje.`, unreadable: 'No se pudo leer esa imagen.', title: 'Imagen', viewer: 'Visor de imágenes', close: 'Cerrar', prev: 'Imagen anterior', next: 'Imagen siguiente', count: (i: number, n: number) => `${i} de ${n}` },
+		resize: 'Cambiar el ancho del panel · arrastra o usa ←/→ · doble clic = ancho por defecto',
 		ops: { replaceSelection: 'Reemplazar la selección', insert: 'Insertar', replaceText: 'Reemplazar texto', replaceSection: 'Reescribir sección', format: 'Dar formato a la selección', action: 'Ejecutar', cells: 'Cambiar celdas', style: 'Formato de celdas', condFormat: 'Formato condicional', freeze: 'Inmovilizar', addSheet: 'Hoja nueva', addSlides: 'Diapositivas nuevas', setText: 'Cambiar texto', notes: 'Notas del orador', deleteSlides: 'Borrar diapositivas', moveSlide: 'Mover diapositiva' },
 		positions: { cursor: 'en el cursor', start: 'al principio', end: 'al final', after_selection: 'tras la selección', before_heading: 'antes de', section_start: 'al principio de', section_end: 'al final de' },
 		errors: {
@@ -1190,7 +1206,7 @@ const es: Dict = {
 				['Que el navegador no borre tus archivos', 'Ajustes → Almacenamiento → Persistencia: pide al navegador que conserve el almacenamiento.'],
 				['Hacer una copia o pasar a otro navegador', 'Ajustes → Almacenamiento → Exportar biblioteca (.zip). En el otro navegador: Importar biblioteca (.zip).'],
 				['Instalar como app', 'Ajustes → Acerca de → Instalar app. Se abre en su propia ventana y funciona sin conexión.'],
-				['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor. Cuando te pregunte algo, haz clic en una respuesta o escribe la tuya (Otra respuesta…). Puedes adjuntar imágenes (pegar, arrastrar o el botón de imagen) para que las vea: una captura de una tabla, un gráfico, una foto.'],
+				['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor. Cuando te pregunte algo, haz clic en una respuesta o escribe la tuya (Otra respuesta…). Puedes adjuntar imágenes (pegar, arrastrar o el botón de imagen) para que las vea: una captura de una tabla, un gráfico, una foto. Clic en una imagen la abre en grande (←/→ pasa a la siguiente). Arrastra el borde izquierdo del panel para ensancharlo; doble clic lo devuelve a su ancho.'],
 				['Ayuda del editor abierto', 'El botón «?» de la cabecera del editor, o Ctrl+/.']
 			] as [string, string][],
 			library: [
@@ -1204,7 +1220,8 @@ const es: Dict = {
 				['Borrar y recuperar', 'Mover a la papelera (Supr) pide confirmación. En la pestaña Papelera: Restaurar, Eliminar para siempre o Vaciar papelera.'],
 				['Buscar un archivo', 'Buscar por título busca en toda la biblioteca. Las pestañas filtran por tipo la carpeta abierta.'],
 				['Ver los detalles', 'Clic derecho → Información del archivo: tamaño, fechas y ubicación.'],
-				['Lista o cuadrícula, ordenar', 'Los botones Lista / Cuadrícula. En la lista, clic en la cabecera de una columna ordena (otra vez invierte).']
+				['Lista o cuadrícula, ordenar', 'Los botones Lista / Cuadrícula. En la lista, clic en la cabecera de una columna ordena (otra vez invierte).'],
+				['Borrar todos los datos de Mai Docs', 'Ajustes → Almacenamiento → Borrar todos los datos…: ofrece descargar antes una copia y pide escribir BORRAR. Solo borra lo de Mai Docs, no otros sitios de la misma dirección.']
 			] as [string, string][],
 			docs: [
 				['Títulos y estilos', 'Lista Estilo de párrafo (Texto normal, Título, Subtítulo, Título 1–4), o Ctrl+Alt+1–3.'],

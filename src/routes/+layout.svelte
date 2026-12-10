@@ -13,8 +13,12 @@
 	import { importFile, isSupported } from '#lib/files/open.ts';
 	import { goto } from '#lib/client/nav.ts';
 	import { fileRoute } from '#lib/files/create.ts';
+	import { listenForReset } from '#lib/storage/reset.ts';
+	import { withBase } from '#lib/client/base.ts';
 
 	let { children }: LayoutProps = $props();
+	/** Another tab is deleting all Mai Docs data: cover this page until it finishes, then reload empty. */
+	let resetting = $state(false);
 
 	initInstall();
 
@@ -22,6 +26,10 @@
 		initTheme();
 		initI18n();
 		void registerServiceWorker();
+		const stopReset = listenForReset(
+			() => (resetting = true),
+			() => location.replace(withBase('/'))
+		);
 		// "Back online" only after an offline notice in this session, never on load.
 		let wasOffline = false;
 		const offline = () => {
@@ -57,6 +65,7 @@
 			if (last) void goto(fileRoute(kind, last));
 		});
 		return () => {
+			stopReset();
 			removeEventListener('offline', offline);
 			removeEventListener('online', online);
 		};
@@ -73,3 +82,6 @@
 <Toaster />
 <Dialogs />
 <UpdateNotice />
+{#if resetting}
+	<div class="fixed inset-0 z-[90] grid place-items-center bg-bg/95 p-6 text-center text-sm text-fg" role="alertdialog" aria-modal="true" aria-live="assertive" data-reset-cover>{t().settings.reset.otherTab}</div>
+{/if}
