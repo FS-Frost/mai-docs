@@ -5,6 +5,7 @@
 	import { ai, giveConsent, setModel } from '../../ai/settings.svelte.ts';
 	import { ASK_TOOL, runTurn, trimHistory } from '../../ai/agent.ts';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { imageParts, imageUrl, isImageFile, MAX_IMAGES, prepareImage, room, type ChatImage } from '../../ai/images.ts';
 	import { defaultModel, GeminiError, listModels } from '../../ai/gemini.ts';
 	import { deleteChat, listChats, newChat, saveChat, titleOf, type Chat, type ChatMsg } from '../../ai/chats.ts';
 	import { mdToHtml } from '../../ai/md.ts';
@@ -87,9 +88,43 @@
 		return notes.length ? `(${notes.join(' ')})\n\n` : '';
 	}
 
+	// ---------- Attached images (paste, drop, clip button): sent with the next message, only for the model to see ----------
+
+	let attached = $state<ChatImage[]>([]);
+	let preparing = $state(0);
+	let picker = $state<HTMLInputElement>();
+	let dragging = $state(false);
+	let viewer = $state<ChatImage | null>(null);
+
+	async function addFiles(files: File[]) {
+		const imgs = files.filter(isImageFile);
+		if (imgs.length < files.length) toast.warn(t().ai.images.notImage);
+		const n = room(attached.length + preparing, imgs.length);
+		if (n < imgs.length) toast.warn(t().ai.images.tooMany(MAX_IMAGES));
+		for (const file of imgs.slice(0, n)) {
+			preparing++;
+			try {
+				const img = await prepareImage(file, file.name);
+				if (attached.length < MAX_IMAGES) attached = [...attached, img];
+			} catch {
+				toast.warn(t().ai.images.unreadable);
+			} finally {
+				preparing--;
+			}
+		}
+		field?.focus();
+	}
+	const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+	function onPaste(e: ClipboardEvent) {
+		const files = [...(e.clipboardData?.files ?? [])];
+		if (!files.length) return;
+		e.preventDefault();
+		void addFiles(files);
+	}
+
 	export async function send(text = input) {
 		const q = text.trim();
-		if (!q || busy) return;
+		if ((!q && !attached.length) || busy || preparing) return;
 		if (!ai.key) return;
 		if (!ai.consent) {
 			pendingSend = q;
@@ -102,9 +137,11 @@
 		const open = openAsk();
 		if (open) open.answer = q;
 		multiPick.clear();
-		const user: ChatMsg = { role: 'user', text: q, at: Date.now() };
+		const images = attached;
+		attached = [];
+		const user: ChatMsg = { role: 'user', text: q, at: Date.now(), ...(images.length ? { images } : {}) };
 		chat.messages.push(user);
-		if (!chat.title) chat.title = titleOf(q);
+		if (!chat.title) chat.title = titleOf(q || t().ai.images.title);
 		void scrollDown();
 		abort = new AbortController();
 		try {
@@ -116,7 +153,8 @@
 				key: ai.key,
 				model,
 				history: trimHistory($state.snapshot(chat.contents) as Chat['contents']),
-				user: decisionNote() + q,
+				user: decisionNote() + (q || 'See the attached image(s).'),
+				images: imageParts(images),
 				system,
 				tools: [...adapter.tools, ASK_TOOL],
 				signal: abort.signal,
@@ -264,7 +302,33 @@
 	const sel = $derived((void tickDep, adapter.selection()));
 </script>
 
-<aside class="no-print flex w-96 max-w-full shrink-0 flex-col border-l border-line bg-surface" aria-label={t().ai.title}>
+<aside
+	class="no-print relative flex w-96 max-w-full shrink-0 flex-col border-l border-line bg-surface"
+	aria-label={t().ai.title}
+	ondragover={(e) => {
+		if (!hasFiles(e) || !ai.key) return;
+		e.preventDefault();
+		e.stopPropagation();
+		dragging = true;
+	}}
+	ondragleave={(e) => !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node) && (dragging = false)}
+	ondrop={(e) => {
+		dragging = false;
+		if (!hasFiles(e) || !ai.key) return;
+		e.preventDefault();
+		e.stopPropagation();
+		void addFiles([...(e.dataTransfer?.files ?? [])]);
+	}}
+>
+	{#if dragging}
+		<div class="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-lg border-2 border-dashed border-accent bg-accent-soft/80 text-sm font-medium text-accent">{t().ai.images.drop}</div>
+	{/if}
+	{#if viewer}
+		{@const v = viewer}
+		<div class="fixed inset-0 z-50 grid place-items-center bg-black/70 p-6" role="dialog" aria-modal="true" aria-label={v.name ?? t().ai.images.title} tabindex="-1" onclick={() => (viewer = null)} onkeydown={(e) => e.key === 'Escape' && (viewer = null)}>
+			<img src={imageUrl(v)} alt={v.name ?? ''} class="max-h-full max-w-full rounded shadow-lg" />
+		</div>
+	{/if}
 	<div class="flex items-center gap-1 border-b border-line px-3 py-2">
 		<Icon name="sparkles" size={16} />
 		<h2 class="min-w-0 flex-1 truncate text-sm font-semibold" title={chat.title || t().ai.untitled}>{chat.title || t().ai.title}</h2>
@@ -303,7 +367,15 @@
 			{/if}
 			{#each chat.messages as m, i (i)}
 				{#if m.role === 'user'}
-					<div class="ml-8 rounded-lg bg-accent-soft px-3 py-2 whitespace-pre-wrap">{m.text}</div>
+					<div class="ml-8 rounded-lg bg-accent-soft px-3 py-2 whitespace-pre-wrap">
+						{#if m.images?.length}
+							<div class="flex flex-wrap gap-1.5 {m.text ? 'mb-1.5' : ''}">
+								{#each m.images as img, k (k)}
+									<button class="overflow-hidden rounded ring-1 ring-line" title={img.name ?? t().ai.images.title} aria-label={img.name ?? t().ai.images.title} onclick={() => (viewer = img)}><img src={imageUrl(img)} alt={img.name ?? ''} class="block h-16 max-w-[8rem] object-cover" /></button>
+								{/each}
+							</div>
+						{/if}{m.text}
+					</div>
 				{:else}
 					<div class="mr-4">
 						{#if m.error}
@@ -411,7 +483,24 @@
 			{:else}
 				<p class="mb-1 truncate px-1 text-[0.7rem] text-faint" title={refs ? t().ai.refs.hint : undefined}>{sel || t().ai.selectionNone} · {ai.model}</p>
 			{/if}
+			{#if attached.length || preparing}
+				<div class="mb-1.5 flex flex-wrap gap-1.5 px-1" data-attached>
+					{#each attached as img, k (k)}
+						<div class="relative">
+							<img src={imageUrl(img)} alt={img.name ?? ''} class="block h-12 max-w-[6rem] rounded object-cover ring-1 ring-line" />
+							<button class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-line bg-surface text-muted shadow-sm hover:text-bad" title={t().ai.images.remove} aria-label={t().ai.images.remove} onclick={() => (attached = attached.filter((_, j) => j !== k))}><Icon name="x" size={12} /></button>
+						</div>
+					{/each}
+					{#if preparing}<div class="grid h-12 w-12 animate-pulse place-items-center rounded bg-surface-2 text-xs text-faint">…</div>{/if}
+				</div>
+			{/if}
 			<div class="relative flex items-end gap-1">
+				<button class="btn !px-2" title={t().ai.images.attach(MAX_IMAGES)} aria-label={t().ai.images.attach(MAX_IMAGES)} disabled={busy || attached.length >= MAX_IMAGES} onclick={() => picker?.click()}><Icon name="image" size={16} /></button>
+				<input bind:this={picker} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" multiple class="hidden" onchange={(e) => {
+					const el = e.currentTarget as HTMLInputElement;
+					void addFiles([...(el.files ?? [])]);
+					el.value = '';
+				}} />
 				{#if mention && refItems.length}
 					<div class="menu absolute right-10 bottom-full left-0 z-20 mb-1 max-h-64 overflow-y-auto" role="listbox" aria-label={t().ai.refs.list} data-ref-list>
 						{#each refItems as it, i (it.kind + it.label + it.insert)}
@@ -443,6 +532,7 @@
 						aria-label={t().ai.placeholder}
 						aria-autocomplete={refs ? 'list' : undefined}
 						onkeydown={key}
+						onpaste={onPaste}
 						oninput={trackCaret}
 						onkeyup={trackCaret}
 						onclick={trackCaret}
@@ -455,7 +545,7 @@
 				{#if busy}
 					<button class="btn !px-2" title={t().ai.stop} aria-label={t().ai.stop} onclick={() => abort?.abort()}><Icon name="stop" size={16} /></button>
 				{:else}
-					<button class="btn btn-primary !px-2" title={t().ai.send} aria-label={t().ai.send} disabled={!input.trim()} onclick={() => send()}><Icon name="send" size={16} /></button>
+					<button class="btn btn-primary !px-2" title={t().ai.send} aria-label={t().ai.send} disabled={(!input.trim() && !attached.length) || preparing > 0} onclick={() => send()}><Icon name="send" size={16} /></button>
 				{/if}
 			</div>
 		</div>

@@ -6,6 +6,7 @@ import { getSchema } from '@tiptap/core';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { defaultModel, errorFrom, GeminiError, listModels, mergeParts, parseSSE, streamGenerate, type Part } from '../src/lib/ai/gemini.ts';
 import { ASK_TOOL, askSpec, pendingAsk, PROPOSED_NOTE, runTurn, trimHistory, type Tool } from '../src/lib/ai/agent.ts';
+import { fitSize, imageParts, isImageFile, room } from '../src/lib/ai/images.ts';
 import { mdToHtml } from '../src/lib/ai/md.ts';
 import { clip, systemPrompt } from '../src/lib/ai/prompt.ts';
 import { deleteChats, listChats, MAX_CHATS, newChat, saveChat } from '../src/lib/ai/chats.ts';
@@ -278,5 +279,38 @@ describe('agent: clarifying questions (ask_user)', () => {
 		];
 		expect(trimHistory(h, 2)).toEqual([]);
 		expect(trimHistory(h, 4)).toBe(h);
+	});
+});
+
+describe('assistant: attached images', () => {
+	const img = { mimeType: 'image/jpeg', data: 'QUJD', w: 10, h: 10 };
+	test('limits and sizes', () => {
+		expect(fitSize(3000, 2000)).toEqual({ w: 1600, h: 1067 });
+		expect(fitSize(800, 600)).toEqual({ w: 800, h: 600 });
+		expect(fitSize(100, 5000)).toEqual({ w: 32, h: 1600 });
+		expect(room(0, 2)).toBe(2);
+		expect(room(3, 2)).toBe(1);
+		expect(room(4, 1)).toBe(0);
+		expect(isImageFile({ type: 'image/png' })).toBe(true);
+		expect(isImageFile({ type: 'image/svg+xml' })).toBe(false);
+		expect(isImageFile({ type: 'application/pdf' })).toBe(false);
+		expect(imageParts([img])).toEqual([{ inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } }]);
+	});
+	test('images go after the text of the message and stay in the history', async () => {
+		const first = fakeFetch([[{ text: 'Veo una tabla.' }]]);
+		const r = await runTurn({ key: 'K', model: 'm', history: [], user: 'pásala a celdas', images: imageParts([img]), system: 'S', tools: [], fetchFn: first.fn });
+		const sent = JSON.parse(String(first.calls[0].init.body)).contents;
+		expect(sent[0].parts).toEqual([{ text: 'pásala a celdas' }, { inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } }]);
+		const second = fakeFetch([[{ text: 'ok' }]]);
+		await runTurn({ key: 'K', model: 'm', history: r.history, user: 'otra cosa', system: 'S', tools: [], fetchFn: second.fn });
+		expect(JSON.stringify(JSON.parse(String(second.calls[0].init.body)).contents[0])).toContain('inlineData');
+	});
+	test('images sent as the answer to a question travel with its result', async () => {
+		const first = fakeFetch([[{ functionCall: { name: 'ask_user', args: { question: 'q', options: ['a', 'b'] } } }]]);
+		const r = await runTurn({ key: 'K', model: 'm', history: [], user: 'hola', system: 'S', tools: [ASK_TOOL], fetchFn: first.fn });
+		const second = fakeFetch([[{ text: 'ok' }]]);
+		await runTurn({ key: 'K', model: 'm', history: r.history, user: 'esta', images: imageParts([img]), system: 'S', tools: [ASK_TOOL], fetchFn: second.fn });
+		const last = JSON.parse(String(second.calls[0].init.body)).contents.at(-1);
+		expect(last.parts.map((p: Record<string, unknown>) => Object.keys(p)[0])).toEqual(['functionResponse', 'inlineData']);
 	});
 });

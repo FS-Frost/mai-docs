@@ -22,6 +22,8 @@ export type TurnInput = {
 	model: string;
 	history: Content[];
 	user: string;
+	/** Images the user attached to this message (inlineData parts, sent after the text). */
+	images?: Part[];
 	system: string;
 	tools: Tool[];
 	signal?: AbortSignal;
@@ -95,9 +97,9 @@ export async function runTurn(t: TurnInput): Promise<TurnResult> {
 	if (pending) {
 		const part: Part = { functionResponse: { name: ASK_TOOL_NAME, response: { answer: t.user }, ...(pending.id ? { id: pending.id } : {}) } };
 		const after = pending.after ? history[history.length - 1] : null;
-		if (after) after.parts.push(part);
-		else history.push({ role: 'user', parts: [part] });
-	} else history.push({ role: 'user', parts: [{ text: t.user }] });
+		if (after) after.parts.push(part, ...(t.images ?? []));
+		else history.push({ role: 'user', parts: [part, ...(t.images ?? [])] });
+	} else history.push({ role: 'user', parts: [{ text: t.user }, ...(t.images ?? [])] });
 	let ask: AskSpec | undefined;
 	const ops: ProposedOp[] = [];
 	const usage: Usage = { prompt: 0, output: 0, total: 0 };

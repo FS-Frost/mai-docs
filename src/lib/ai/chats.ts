@@ -3,6 +3,7 @@
 import { db, uid, type AiChatRecord } from '../storage/db.ts';
 import type { Content, Usage } from './gemini.ts';
 import type { AskSpec, ProposedOp } from './agent.ts';
+import type { ChatImage } from './images.ts';
 
 export const MAX_CHATS = 20;
 
@@ -18,6 +19,8 @@ export type ChatMsg = {
 	noted?: boolean;
 	/** Clarifying question with options (ask_user); `answer` set when the user replied. */
 	ask?: AskSpec;
+	/** Images the user attached (user messages). */
+	images?: ChatImage[];
 	at: number;
 };
 

@@ -1067,7 +1067,7 @@ const en = {
 		title: 'Assistant',
 		open: 'AI assistant',
 		settingsTitle: 'AI assistant (Gemini)',
-		settingsIntro: 'Uses Google Gemini with your own API key, straight from this browser (no server in between). The open file and your selection are sent to Google when you ask something.',
+		settingsIntro: 'Uses Google Gemini with your own API key, straight from this browser (no server in between). The open file, your selection and any images you attach are sent to Google when you ask something.',
 		keyLabel: 'Gemini API key',
 		keyPlaceholder: 'Paste your key (AIza…)',
 		getKey: 'Get a free key in Google AI Studio',
@@ -1090,7 +1090,7 @@ const en = {
 		noKey: 'Set up your Gemini API key in Settings to use the assistant.',
 		goSettings: 'Open Settings',
 		consentTitle: 'Before the first question',
-		consentText: 'The content of the open file and your selection will be sent to Google Gemini with your API key, under the terms of that key. Images are not sent. Nothing is changed in the file without your approval.',
+		consentText: 'The content of the open file and your selection will be sent to Google Gemini with your API key, under the terms of that key. Images in the file are not sent; only the images you attach to a message. Nothing is changed in the file without your approval.',
 		consentAccept: 'Understood, continue',
 		placeholder: 'Ask something or request a change…',
 		send: 'Send',
@@ -1114,6 +1114,7 @@ const en = {
 		selectionNone: 'No selection',
 		refs: { selection: 'Current selection', sheet: 'Sheet', column: 'Column', list: 'References', picking: 'Click or drag on the sheet to insert a reference · Esc cancels', hint: 'Type @ to insert a cell reference' },
 		ask: { send: 'Send', other: 'Other answer…' },
+		images: { attach: (n: number) => `Attach images (up to ${n}) · you can also paste or drop them`, remove: 'Remove image', drop: 'Drop images to attach them', notImage: 'Only images can be attached (PNG, JPEG, WebP, GIF, BMP).', tooMany: (n: number) => `Up to ${n} images per message.`, unreadable: 'That image could not be read.', title: 'Image' },
 		ops: { replaceSelection: 'Replace the selection', insert: 'Insert', replaceText: 'Replace text', replaceSection: 'Rewrite section', format: 'Format selection', action: 'Run', cells: 'Change cells', style: 'Format cells', condFormat: 'Conditional formatting', freeze: 'Freeze', addSheet: 'New sheet', addSlides: 'New slides', setText: 'Change text', notes: 'Speaker notes', deleteSlides: 'Delete slides', moveSlide: 'Move slide' },
 		positions: { cursor: 'at the cursor', start: 'at the start', end: 'at the end', after_selection: 'after the selection', before_heading: 'before', section_start: 'at the start of', section_end: 'at the end of' },
 		errors: {
@@ -1190,7 +1191,7 @@ const en = {
 				['Keep the browser from deleting your files', 'Settings → Storage → Persistence: ask the browser to keep the storage.'],
 				['Back up or move to another browser', 'Settings → Storage → Export library (.zip). In the other browser: Import library (.zip).'],
 				['Install as an app', 'Settings → About → Install app. It opens in its own window and works offline.'],
-				['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor. When it asks you something, click an answer or type your own (Other answer…).'],
+				['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor. When it asks you something, click an answer or type your own (Other answer…). You can attach images (paste, drop or the image button) for it to see: a screenshot of a table, a chart, a photo.'],
 				['Help for the open editor', 'The “?” button in the editor header, or Ctrl+/.']
 			] as [string, string][],
 			library: [

@@ -1066,7 +1066,7 @@ const es: Dict = {
 		title: 'Asistente',
 		open: 'Asistente IA',
 		settingsTitle: 'Asistente IA (Gemini)',
-		settingsIntro: 'Usa Google Gemini con tu propia API key, directamente desde este navegador (sin servidor intermedio). El archivo abierto y tu selección se envían a Google cuando preguntas algo.',
+		settingsIntro: 'Usa Google Gemini con tu propia API key, directamente desde este navegador (sin servidor intermedio). El archivo abierto, tu selección y las imágenes que adjuntes se envían a Google cuando preguntas algo.',
 		keyLabel: 'API key de Gemini',
 		keyPlaceholder: 'Pega tu key (AIza…)',
 		getKey: 'Obtén una key gratis en Google AI Studio',
@@ -1089,7 +1089,7 @@ const es: Dict = {
 		noKey: 'Configura tu API key de Gemini en Ajustes para usar el asistente.',
 		goSettings: 'Abrir Ajustes',
 		consentTitle: 'Antes de la primera pregunta',
-		consentText: 'El contenido del archivo abierto y tu selección se enviarán a Google Gemini con tu API key, bajo los términos de esa key. No se envían imágenes. Nada cambia en el archivo sin tu aprobación.',
+		consentText: 'El contenido del archivo abierto y tu selección se enviarán a Google Gemini con tu API key, bajo los términos de esa key. Las imágenes del archivo no se envían; solo las que adjuntes tú a un mensaje. Nada cambia en el archivo sin tu aprobación.',
 		consentAccept: 'Entendido, continuar',
 		placeholder: 'Pregunta algo o pide un cambio…',
 		send: 'Enviar',
@@ -1113,6 +1113,7 @@ const es: Dict = {
 		selectionNone: 'Sin selección',
 		refs: { selection: 'Selección actual', sheet: 'Hoja', column: 'Columna', list: 'Referencias', picking: 'Haz clic o arrastra en la hoja para insertar una referencia · Esc cancela', hint: 'Escribe @ para insertar una referencia de celda' },
 		ask: { send: 'Enviar', other: 'Otra respuesta…' },
+		images: { attach: (n: number) => `Adjuntar imágenes (hasta ${n}) · también puedes pegarlas o arrastrarlas`, remove: 'Quitar imagen', drop: 'Suelta las imágenes para adjuntarlas', notImage: 'Solo se pueden adjuntar imágenes (PNG, JPEG, WebP, GIF, BMP).', tooMany: (n: number) => `Hasta ${n} imágenes por mensaje.`, unreadable: 'No se pudo leer esa imagen.', title: 'Imagen' },
 		ops: { replaceSelection: 'Reemplazar la selección', insert: 'Insertar', replaceText: 'Reemplazar texto', replaceSection: 'Reescribir sección', format: 'Dar formato a la selección', action: 'Ejecutar', cells: 'Cambiar celdas', style: 'Formato de celdas', condFormat: 'Formato condicional', freeze: 'Inmovilizar', addSheet: 'Hoja nueva', addSlides: 'Diapositivas nuevas', setText: 'Cambiar texto', notes: 'Notas del orador', deleteSlides: 'Borrar diapositivas', moveSlide: 'Mover diapositiva' },
 		positions: { cursor: 'en el cursor', start: 'al principio', end: 'al final', after_selection: 'tras la selección', before_heading: 'antes de', section_start: 'al principio de', section_end: 'al final de' },
 		errors: {
@@ -1189,7 +1190,7 @@ const es: Dict = {
 				['Que el navegador no borre tus archivos', 'Ajustes → Almacenamiento → Persistencia: pide al navegador que conserve el almacenamiento.'],
 				['Hacer una copia o pasar a otro navegador', 'Ajustes → Almacenamiento → Exportar biblioteca (.zip). En el otro navegador: Importar biblioteca (.zip).'],
 				['Instalar como app', 'Ajustes → Acerca de → Instalar app. Se abre en su propia ventana y funciona sin conexión.'],
-				['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor. Cuando te pregunte algo, haz clic en una respuesta o escribe la tuya (Otra respuesta…).'],
+				['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor. Cuando te pregunte algo, haz clic en una respuesta o escribe la tuya (Otra respuesta…). Puedes adjuntar imágenes (pegar, arrastrar o el botón de imagen) para que las vea: una captura de una tabla, un gráfico, una foto.'],
 				['Ayuda del editor abierto', 'El botón «?» de la cabecera del editor, o Ctrl+/.']
 			] as [string, string][],
 			library: [
