@@ -1185,110 +1185,310 @@ const es: Dict = {
 		mdIntro: 'El archivo se guarda tal como lo escribes. Lo básico de Markdown: # Título, **negrita**, *cursiva*, ~~tachado~~, `código`, - lista, 1. lista numerada, - [ ] tarea, > cita, [texto](https://…) enlace, ``` bloque de código ``` y tablas con | barras |.',
 		general: 'General',
 		library: 'Biblioteca',
-		tasks: {
+		topics: {
 			md: [
-				['Editor, dividido o vista previa', 'Los botones de Vista de la barra. En la vista dividida los dos lados se desplazan juntos. En pantallas estrechas se ve un lado a la vez.'],
-				['Dar formato al texto', 'Botones de la barra o atajos: Ctrl+B negrita, Ctrl+I cursiva, Ctrl+E código, Ctrl+K enlace. Selecciona el texto antes para envolverlo.'],
-				['Títulos', 'Botón Título (Texto normal, Título 1–3), o escribe # , ## o ### al principio de la línea.'],
-				['Listas y tareas', 'Botones de lista, o escribe - , 1. o - [ ] . Enter continúa la lista; Enter en un elemento vacío la termina. Tab anida.'],
-				['Insertar una tabla', 'Botón Tabla → elige el tamaño. Las columnas se separan con | y la segunda línea marca el encabezado.'],
-				['Insertar una imagen', 'Botón Insertar imagen, o pega o suelta una imagen. Se guarda en la app y se ve en la vista previa.'],
-				['Código con colores', 'Botón Bloque de código y escribe el lenguaje después de ``` (por ejemplo ```js).'],
-				['Esquema', 'El botón Esquema lista los títulos; clic en uno para ir allí en el editor y en la vista previa.'],
-				['Buscar y reemplazar', 'Ctrl+F o Ctrl+H abre la barra de búsqueda sobre el editor (mayúsculas, palabra completa, expresión regular).'],
-				['Guardar en tu equipo', 'Ctrl+S escribe sobre el .md de donde vino. Archivo → Exportar como: Markdown (un .zip con images/ si tiene imágenes), página web o Word.'],
-				['Imprimir o PDF', 'Archivo → Imprimir (Ctrl+P) imprime el texto con formato; elige «Guardar como PDF» en el diálogo de impresión.'],
-				['Convertirlo en documento', 'Archivo → Convertir en documento crea un documento con este texto (el archivo Markdown se conserva).'],
-				['Volver a una versión anterior', 'Archivo → Historial de versiones…']
-			] as [string, string][],
+				{
+					title: 'Escribir',
+					tasks: [
+						['Dar formato al texto', 'Botones de la barra o atajos: Ctrl+B negrita, Ctrl+I cursiva, Ctrl+E código, Ctrl+K enlace. Selecciona el texto antes para envolverlo.'],
+						['Títulos', 'Botón Título (Texto normal, Título 1–3), o escribe # , ## o ### al principio de la línea.'],
+						['Listas y tareas', 'Botones de lista, o escribe - , 1. o - [ ] . Enter continúa la lista; Enter en un elemento vacío la termina. Tab anida.'],
+						['Código con colores', 'Botón Bloque de código y escribe el lenguaje después de ``` (por ejemplo ```js).']
+					] as [string, string][]
+				},
+				{
+					title: 'Insertar',
+					tasks: [
+						['Insertar una tabla', 'Botón Tabla → elige el tamaño. Las columnas se separan con | y la segunda línea marca el encabezado.'],
+						['Insertar una imagen', 'Botón Insertar imagen, o pega o suelta una imagen. Se guarda en la app y se ve en la vista previa.']
+					] as [string, string][]
+				},
+				{
+					title: 'Vista y navegación',
+					tasks: [
+						['Editor, dividido o vista previa', 'Los botones de Vista de la barra. En la vista dividida los dos lados se desplazan juntos. En pantallas estrechas se ve un lado a la vez.'],
+						['Esquema', 'El botón Esquema lista los títulos; clic en uno para ir allí en el editor y en la vista previa.'],
+						['Buscar y reemplazar', 'Ctrl+F o Ctrl+H abre la barra de búsqueda sobre el editor (mayúsculas, palabra completa, expresión regular).']
+					] as [string, string][]
+				},
+				{
+					title: 'Guardar y exportar',
+					tasks: [
+						['Guardar en tu equipo', 'Ctrl+S escribe sobre el .md de donde vino. Archivo → Exportar como: Markdown (un .zip con images/ si tiene imágenes), página web o Word.'],
+						['Imprimir o PDF', 'Archivo → Imprimir (Ctrl+P) imprime el texto con formato; elige «Guardar como PDF» en el diálogo de impresión.'],
+						['Convertirlo en documento', 'Archivo → Convertir en documento crea un documento con este texto (el archivo Markdown se conserva).'],
+						['Volver a una versión anterior', 'Archivo → Historial de versiones…']
+					] as [string, string][]
+				},
+				{
+					title: 'Asistente IA',
+					tasks: [
+						['Abrir el asistente', 'Botón de destellos de la cabecera. La primera vez: Ajustes → Asistente IA → pega tu API key de Gemini y acepta el aviso antes de la primera pregunta.'],
+						['Preguntar o pedir un cambio', 'Escribe en el cuadro de abajo y pulsa Enter (Shift+Enter = nueva línea). Usa el texto seleccionado como contexto. Ejemplos: «Resume el texto en una sección al principio», «Convierte esta lista en una tabla», «Corrige la ortografía». Detener corta la respuesta.'],
+						['Aceptar o rechazar cambios', 'Los cambios llegan como propuesta con vista previa (el texto antes y después). Aceptar los aplica de una vez y Ctrl+Z los deshace; Rechazar no toca el archivo.'],
+						['Acciones rápidas', 'Botones bajo el saludo de una conversación nueva: «Mejorar redacción», «Más formal», «Más breve», «Más largo», «Corregir ortografía», «Traducir al inglés», «Resumir», «Seguir escribiendo».'],
+						['Adjuntar imágenes', 'Pega (Ctrl+V), arrastra sobre el panel o usa el botón de imagen: hasta 4 por mensaje. Solo el asistente las ve; no se insertan en el archivo. Clic en una miniatura la abre en grande (←/→ pasa a la siguiente, Esc cierra).'],
+						['Cuando el asistente pregunta', 'Clic en una opción la envía. Si admite varias, márcalas y pulsa Enviar. «Otra respuesta…» te deja escribir la tuya.'],
+						['Conversaciones', '+ empieza una nueva. El botón Conversaciones abre las anteriores de este archivo (hasta 20, guardadas solo en este navegador).'],
+						['Ancho del panel', 'Arrastra el asa del borde izquierdo del panel; doble clic vuelve al ancho por defecto. Con el asa enfocada, ←/→ también lo cambian.'],
+						['Privacidad', 'Se envían a Google Gemini, con tu API key, el archivo abierto, tu selección y las imágenes que adjuntes; nunca las imágenes del archivo. En Ajustes → Asistente IA puedes retirar el permiso y borrar las conversaciones.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			general: [
-				['Cambiar el idioma o el tema', 'Ajustes → General → Idioma o Tema. El botón de tema de la cabecera también alterna Sistema → Claro → Oscuro.'],
-				['Que el navegador no borre tus archivos', 'Ajustes → Almacenamiento → Persistencia: pide al navegador que conserve el almacenamiento.'],
-				['Hacer una copia o pasar a otro navegador', 'Ajustes → Almacenamiento → Exportar biblioteca (.zip). En el otro navegador: Importar biblioteca (.zip).'],
-				['Instalar como app', 'Ajustes → Acerca de → Instalar app. Se abre en su propia ventana y funciona sin conexión.'],
-				['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor. Cuando te pregunte algo, haz clic en una respuesta o escribe la tuya (Otra respuesta…). Puedes adjuntar imágenes (pegar, arrastrar o el botón de imagen) para que las vea: una captura de una tabla, un gráfico, una foto. Clic en una imagen la abre en grande (←/→ pasa a la siguiente). Arrastra el borde izquierdo del panel para ensancharlo; doble clic lo devuelve a su ancho.'],
-				['Ayuda del editor abierto', 'El botón «?» de la cabecera del editor, o Ctrl+/.']
-			] as [string, string][],
+				{
+					title: 'Ajustes y datos',
+					tasks: [
+						['Cambiar el idioma o el tema', 'Ajustes → General → Idioma o Tema. El botón de tema de la cabecera también alterna Sistema → Claro → Oscuro.'],
+						['Que el navegador no borre tus archivos', 'Ajustes → Almacenamiento → Persistencia: pide al navegador que conserve el almacenamiento.'],
+						['Hacer una copia o pasar a otro navegador', 'Ajustes → Almacenamiento → Exportar biblioteca (.zip). En el otro navegador: Importar biblioteca (.zip).'],
+						['Instalar como app', 'Ajustes → Acerca de → Instalar app. Se abre en su propia ventana y funciona sin conexión.'],
+						['Ayuda del editor abierto', 'El botón «?» de la cabecera del editor, o Ctrl+/.']
+					] as [string, string][]
+				},
+				{
+					title: 'Asistente IA',
+					tasks: [
+						['Usar el asistente IA', 'Ajustes → Asistente IA: pega tu API key de Gemini. Luego usa el botón de destellos de cada editor. Cuando te pregunte algo, haz clic en una respuesta o escribe la tuya (Otra respuesta…). Puedes adjuntar imágenes (pegar, arrastrar o el botón de imagen) para que las vea: una captura de una tabla, un gráfico, una foto. Clic en una imagen la abre en grande (←/→ pasa a la siguiente). Arrastra el borde izquierdo del panel para ensancharlo; doble clic lo devuelve a su ancho.'],
+						['Elegir el modelo', 'Ajustes → Asistente IA → Modelo. Por defecto, el flash estable más reciente.'],
+						['Privacidad y datos', 'Solo se envía a Google Gemini lo que el asistente necesita (archivo abierto, selección, imágenes adjuntas), con tu API key. Ajustes → Asistente IA: retirar el permiso, borrar las conversaciones o quitar la key.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			library: [
-				['Crear un archivo o una carpeta', 'Nuevo archivo → Documento, Hoja de cálculo, Presentación o Carpeta. O clic derecho en un espacio vacío.'],
-				['Empezar desde una plantilla', 'Nuevo archivo → Desde una plantilla…'],
-				['Abrir archivos del equipo', 'Abrir archivo, o suelta los archivos en la página: .docx, .xlsx, .pptx, .pdf, .csv, .md, .txt y los antiguos .doc, .xls, .ppt.'],
-				['Mover a una carpeta', 'Arrastra a la carpeta o a la ruta de arriba, o Mover a… en la barra de selección o el menú de clic derecho (también Ctrl+X y luego Ctrl+V).'],
-				['Copiar', 'Duplicar deja la copia junto al original. Ctrl+C y luego Ctrl+V en otra carpeta copia allí.'],
-				['Descargar', 'Descargar en la barra de selección o el menú de clic derecho: un archivo en su formato (Office o PDF); una carpeta o varios elementos, en un .zip.'],
-				['Cambiar el nombre', 'F2, o Cambiar nombre en el menú de clic derecho.'],
-				['Borrar y recuperar', 'Mover a la papelera (Supr) pide confirmación. En la pestaña Papelera: Restaurar, Eliminar para siempre o Vaciar papelera.'],
-				['Buscar un archivo', 'Buscar por título busca en toda la biblioteca. Las pestañas filtran por tipo la carpeta abierta.'],
-				['Ver los detalles', 'Clic derecho → Información del archivo: tamaño, fechas y ubicación.'],
-				['Lista o cuadrícula, ordenar', 'Los botones Lista / Cuadrícula. En la lista, clic en la cabecera de una columna ordena (otra vez invierte).'],
-				['Borrar todos los datos de Mai Docs', 'Ajustes → Almacenamiento → Borrar todos los datos…: ofrece descargar antes una copia y pide escribir BORRAR. Solo borra lo de Mai Docs, no otros sitios de la misma dirección.']
-			] as [string, string][],
+				{
+					title: 'Archivos y carpetas',
+					tasks: [
+						['Crear un archivo o una carpeta', 'Nuevo archivo → Documento, Hoja de cálculo, Presentación o Carpeta. O clic derecho en un espacio vacío.'],
+						['Empezar desde una plantilla', 'Nuevo archivo → Desde una plantilla…'],
+						['Abrir archivos del equipo', 'Abrir archivo, o suelta los archivos en la página: .docx, .xlsx, .pptx, .pdf, .csv, .md, .txt y los antiguos .doc, .xls, .ppt.'],
+						['Descargar', 'Descargar en la barra de selección o el menú de clic derecho: un archivo en su formato (Office o PDF); una carpeta o varios elementos, en un .zip.'],
+						['Cambiar el nombre', 'F2, o Cambiar nombre en el menú de clic derecho.'],
+						['Ver los detalles', 'Clic derecho → Información del archivo: tamaño, fechas y ubicación.']
+					] as [string, string][]
+				},
+				{
+					title: 'Organizar',
+					tasks: [
+						['Mover a una carpeta', 'Arrastra a la carpeta o a la ruta de arriba, o Mover a… en la barra de selección o el menú de clic derecho (también Ctrl+X y luego Ctrl+V).'],
+						['Copiar', 'Duplicar deja la copia junto al original. Ctrl+C y luego Ctrl+V en otra carpeta copia allí.'],
+						['Buscar un archivo', 'Buscar por título busca en toda la biblioteca. Las pestañas filtran por tipo la carpeta abierta.'],
+						['Lista o cuadrícula, ordenar', 'Los botones Lista / Cuadrícula. En la lista, clic en la cabecera de una columna ordena (otra vez invierte).']
+					] as [string, string][]
+				},
+				{
+					title: 'Borrar y recuperar',
+					tasks: [
+						['Borrar y recuperar', 'Mover a la papelera (Supr) pide confirmación. En la pestaña Papelera: Restaurar, Eliminar para siempre o Vaciar papelera.'],
+						['Borrar todos los datos de Mai Docs', 'Ajustes → Almacenamiento → Borrar todos los datos…: ofrece descargar antes una copia y pide escribir BORRAR. Solo borra lo de Mai Docs, no otros sitios de la misma dirección.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			docs: [
-				['Títulos y estilos', 'Lista Estilo de párrafo (Texto normal, Título, Subtítulo, Título 1–4), o Ctrl+Alt+1–3.'],
-				['Insertar una tabla', 'Botón Tabla → elige el tamaño. Con el cursor en la tabla, el mismo menú agrega o elimina filas y columnas, combina celdas y pone colores y bordes.'],
-				['Insertar una imagen', 'Botón Insertar imagen, o pégala o suéltala. Clic derecho sobre ella para alinearla, ajustar el texto alrededor o agregar un pie.'],
-				['Índice', 'Insertar (+) → Índice. Sigue los títulos solo.'],
-				['Nota al pie', 'Insertar (+) → Nota al pie, o Ctrl+Alt+F. Su texto se escribe en la lista de notas bajo la página.'],
-				['Encabezado, pie de página y números de página', 'Archivo → Encabezado y pie de página… → + Número de página.'],
-				['Tamaño del papel y márgenes', 'Archivo → Configurar página.'],
-				['Interlineado', 'Botón Interlineado y espacio entre párrafos: sencillo, 1,15, 1,5, doble…, espacio antes o después, sangría de primera línea.'],
-				['Copiar el formato', 'Botón Copiar formato y luego selecciona el texto de destino. Doble clic lo deja activo; Esc lo apaga.'],
-				['Gráfico', 'Insertar (+) → Gráfico desde una hoja de cálculo o Gráfico nuevo con datos. Doble clic en el gráfico para editarlo.'],
-				['Enlace', 'Botón Enlace, o clic derecho → Enlace…'],
-				['Exportar o imprimir', 'Archivo → Exportar como: Word, Markdown, página web, texto plano o Descargar PDF. Archivo → Imprimir / PDF.'],
-				['Volver a una versión anterior', 'Archivo → Historial de versiones…'],
-				['Esquema y modo lectura', 'El botón Esquema del documento lista los títulos; el botón del libro oculta la barra para leer.'],
-				['Sugerencias ortográficas', 'Ctrl+clic derecho abre el menú del navegador con las sugerencias.']
-			] as [string, string][],
+				{
+					title: 'Texto y estilos',
+					tasks: [
+						['Títulos y estilos', 'Lista Estilo de párrafo (Texto normal, Título, Subtítulo, Título 1–4), o Ctrl+Alt+1–3.'],
+						['Interlineado', 'Botón Interlineado y espacio entre párrafos: sencillo, 1,15, 1,5, doble…, espacio antes o después, sangría de primera línea.'],
+						['Copiar el formato', 'Botón Copiar formato y luego selecciona el texto de destino. Doble clic lo deja activo; Esc lo apaga.'],
+						['Enlace', 'Botón Enlace, o clic derecho → Enlace…'],
+						['Sugerencias ortográficas', 'Ctrl+clic derecho abre el menú del navegador con las sugerencias.']
+					] as [string, string][]
+				},
+				{
+					title: 'Insertar',
+					tasks: [
+						['Insertar una tabla', 'Botón Tabla → elige el tamaño. Con el cursor en la tabla, el mismo menú agrega o elimina filas y columnas, combina celdas y pone colores y bordes.'],
+						['Insertar una imagen', 'Botón Insertar imagen, o pégala o suéltala. Clic derecho sobre ella para alinearla, ajustar el texto alrededor o agregar un pie.'],
+						['Gráfico', 'Insertar (+) → Gráfico desde una hoja de cálculo o Gráfico nuevo con datos. Doble clic en el gráfico para editarlo.'],
+						['Índice', 'Insertar (+) → Índice. Sigue los títulos solo.'],
+						['Nota al pie', 'Insertar (+) → Nota al pie, o Ctrl+Alt+F. Su texto se escribe en la lista de notas bajo la página.']
+					] as [string, string][]
+				},
+				{
+					title: 'Página y vista',
+					tasks: [
+						['Tamaño del papel y márgenes', 'Archivo → Configurar página.'],
+						['Encabezado, pie de página y números de página', 'Archivo → Encabezado y pie de página… → + Número de página.'],
+						['Esquema y modo lectura', 'El botón Esquema del documento lista los títulos; el botón del libro oculta la barra para leer.']
+					] as [string, string][]
+				},
+				{
+					title: 'Exportar y versiones',
+					tasks: [
+						['Exportar o imprimir', 'Archivo → Exportar como: Word, Markdown, página web, texto plano o Descargar PDF. Archivo → Imprimir / PDF.'],
+						['Volver a una versión anterior', 'Archivo → Historial de versiones…']
+					] as [string, string][]
+				},
+				{
+					title: 'Asistente IA',
+					tasks: [
+						['Abrir el asistente', 'Botón de destellos de la cabecera. La primera vez: Ajustes → Asistente IA → pega tu API key de Gemini y acepta el aviso antes de la primera pregunta.'],
+						['Preguntar o pedir un cambio', 'Escribe en el cuadro de abajo y pulsa Enter (Shift+Enter = nueva línea). Usa el texto seleccionado como contexto. Ejemplos: «Reescribe la introducción más breve», «Añade al final una tabla con los meses del año», «¿Cómo pongo números de página?». Detener corta la respuesta.'],
+						['Aceptar o rechazar cambios', 'Los cambios llegan como propuesta con vista previa (el texto antes y después). Aceptar los aplica de una vez y Ctrl+Z los deshace; Rechazar no toca el archivo.'],
+						['Acciones rápidas', 'Botones bajo el saludo de una conversación nueva: «Mejorar redacción», «Más formal», «Más breve», «Más largo», «Corregir ortografía», «Traducir al inglés», «Resumir», «Seguir escribiendo».'],
+						['Adjuntar imágenes', 'Pega (Ctrl+V), arrastra sobre el panel o usa el botón de imagen: hasta 4 por mensaje. Solo el asistente las ve; no se insertan en el archivo. Clic en una miniatura la abre en grande (←/→ pasa a la siguiente, Esc cierra).'],
+						['Cuando el asistente pregunta', 'Clic en una opción la envía. Si admite varias, márcalas y pulsa Enviar. «Otra respuesta…» te deja escribir la tuya.'],
+						['Conversaciones', '+ empieza una nueva. El botón Conversaciones abre las anteriores de este archivo (hasta 20, guardadas solo en este navegador).'],
+						['Ancho del panel', 'Arrastra el asa del borde izquierdo del panel; doble clic vuelve al ancho por defecto. Con el asa enfocada, ←/→ también lo cambian.'],
+						['Privacidad', 'Se envían a Google Gemini, con tu API key, el archivo abierto, tu selección y las imágenes que adjuntes; nunca las imágenes del archivo. En Ajustes → Asistente IA puedes retirar el permiso y borrar las conversaciones.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			sheets: [
-				['Escribir una fórmula', 'Escribe = y la función: aparecen sugerencias (Tab acepta) con una ficha de ayuda. Clic en celdas inserta su referencia; F4 la fija ($A$1).'],
-				['Formato de número', 'Botones Moneda, Porcentaje y decimales, o 123 → Formato de número (Personalizado… para tu propio código). En una celda con porcentaje, 60 o 0,6 quedan como 60 %.'],
-				['Nombrar celdas en el chat del asistente', 'En el chat, escribe @: elige la selección, una hoja o el encabezado de una columna (inserta el rango de sus datos), o haz clic o arrastra en la hoja para insertar la referencia. Las referencias escritas (B2, A1:C5) se colorean y se marcan en la hoja. Esc cierra la lista.'],
-				['Inmovilizar filas o columnas', 'Botón Inmovilizar → 1 o 2 filas o columnas, o hasta la celda actual.'],
-				['Ordenar y filtrar', 'Botones Ordenar A → Z / Z → A. Crear filtro y luego la ▼ de cada columna filtra por condición o por valores.'],
-				['Insertar o eliminar filas y columnas', 'Clic derecho en una celda o en la cabecera de una fila o columna.'],
-				['Ocultar filas o columnas', 'Clic derecho en la cabecera → Ocultar. Las flechitas de la cabecera las vuelven a mostrar.'],
-				['Combinar celdas', 'Botón Combinar celdas (otra vez para separar).'],
-				['Formato condicional', 'Botón Datos → Formato condicional… (también en el menú de clic derecho).'],
-				['Listas desplegables y casillas', 'Datos → Validación de datos…'],
-				['Quitar duplicados o dividir texto', 'Datos → Quitar duplicados… o Dividir texto en columnas…'],
-				['Gráfico o imagen', 'Insertar (+) → Gráfico, Imagen o Imagen en celda.'],
-				['Pegar solo valores', 'Ctrl+Shift+V, o clic derecho → Pegado especial.'],
-				['Rellenar una serie', 'Arrastra el cuadradito de la esquina de la selección. Ctrl+D / Ctrl+R copian hacia abajo / la derecha.'],
-				['Hojas', '+ agrega una. Clic derecho en una pestaña: cambiar nombre, duplicar, mover o eliminar.'],
-				['Imprimir o PDF', 'Archivo → Imprimir / PDF… (Ctrl+P): hoja, selección o libro, escala y márgenes.'],
-				['Exportar', 'Archivo → Exportar como → Excel (.xlsx) o CSV.']
-			] as [string, string][],
+				{
+					title: 'Fórmulas y datos',
+					tasks: [
+						['Escribir una fórmula', 'Escribe = y la función: aparecen sugerencias (Tab acepta) con una ficha de ayuda. Clic en celdas inserta su referencia; F4 la fija ($A$1).'],
+						['Rellenar una serie', 'Arrastra el cuadradito de la esquina de la selección. Ctrl+D / Ctrl+R copian hacia abajo / la derecha.'],
+						['Pegar solo valores', 'Ctrl+Shift+V, o clic derecho → Pegado especial.'],
+						['Ordenar y filtrar', 'Botones Ordenar A → Z / Z → A. Crear filtro y luego la ▼ de cada columna filtra por condición o por valores.'],
+						['Listas desplegables y casillas', 'Datos → Validación de datos…'],
+						['Quitar duplicados o dividir texto', 'Datos → Quitar duplicados… o Dividir texto en columnas…']
+					] as [string, string][]
+				},
+				{
+					title: 'Formato',
+					tasks: [
+						['Formato de número', 'Botones Moneda, Porcentaje y decimales, o 123 → Formato de número (Personalizado… para tu propio código). En una celda con porcentaje, 60 o 0,6 quedan como 60 %.'],
+						['Combinar celdas', 'Botón Combinar celdas (otra vez para separar).'],
+						['Formato condicional', 'Botón Datos → Formato condicional… (también en el menú de clic derecho).']
+					] as [string, string][]
+				},
+				{
+					title: 'Filas, columnas y hojas',
+					tasks: [
+						['Inmovilizar filas o columnas', 'Botón Inmovilizar → 1 o 2 filas o columnas, o hasta la celda actual.'],
+						['Insertar o eliminar filas y columnas', 'Clic derecho en una celda o en la cabecera de una fila o columna.'],
+						['Ocultar filas o columnas', 'Clic derecho en la cabecera → Ocultar. Las flechitas de la cabecera las vuelven a mostrar.'],
+						['Hojas', '+ agrega una. Clic derecho en una pestaña: cambiar nombre, duplicar, mover o eliminar.']
+					] as [string, string][]
+				},
+				{
+					title: 'Gráficos e imágenes',
+					tasks: [
+						['Gráfico o imagen', 'Insertar (+) → Gráfico, Imagen o Imagen en celda.']
+					] as [string, string][]
+				},
+				{
+					title: 'Imprimir y exportar',
+					tasks: [
+						['Imprimir o PDF', 'Archivo → Imprimir / PDF… (Ctrl+P): hoja, selección o libro, escala y márgenes.'],
+						['Exportar', 'Archivo → Exportar como → Excel (.xlsx) o CSV.']
+					] as [string, string][]
+				},
+				{
+					title: 'Asistente IA',
+					tasks: [
+						['Abrir el asistente', 'Botón de destellos de la cabecera. La primera vez: Ajustes → Asistente IA → pega tu API key de Gemini y acepta el aviso antes de la primera pregunta.'],
+						['Preguntar o pedir un cambio', 'Escribe en el cuadro de abajo y pulsa Enter (Shift+Enter = nueva línea). Usa las celdas seleccionadas como contexto. Ejemplos: «Suma la columna C en C20», «Resalta en rojo los negativos de B2:B50», «Ordena la tabla por fecha», «¿Qué hace esta fórmula?». Detener corta la respuesta.'],
+						['Nombrar celdas en el chat del asistente', 'En el chat, escribe @: elige la selección, una hoja o el encabezado de una columna (inserta el rango de sus datos), o haz clic o arrastra en la hoja para insertar la referencia. Las referencias escritas (B2, A1:C5) se colorean y se marcan en la hoja. Esc cierra la lista.'],
+						['Aceptar o rechazar cambios', 'Los cambios llegan como propuesta con vista previa (las celdas que cambian). Aceptar los aplica de una vez y Ctrl+Z los deshace; Rechazar no toca el archivo.'],
+						['Acciones rápidas', 'Botones bajo el saludo de una conversación nueva: «Explicar selección», «Analizar datos», «Escribir una fórmula», «Resaltar valores».'],
+						['Adjuntar imágenes', 'Pega (Ctrl+V), arrastra sobre el panel o usa el botón de imagen: hasta 4 por mensaje. Solo el asistente las ve; no se insertan en el archivo. Clic en una miniatura la abre en grande (←/→ pasa a la siguiente, Esc cierra).'],
+						['Cuando el asistente pregunta', 'Clic en una opción la envía. Si admite varias, márcalas y pulsa Enviar. «Otra respuesta…» te deja escribir la tuya.'],
+						['Conversaciones', '+ empieza una nueva. El botón Conversaciones abre las anteriores de este archivo (hasta 20, guardadas solo en este navegador).'],
+						['Ancho del panel', 'Arrastra el asa del borde izquierdo del panel; doble clic vuelve al ancho por defecto. Con el asa enfocada, ←/→ también lo cambian.'],
+						['Privacidad', 'Se envían a Google Gemini, con tu API key, el archivo abierto, tu selección y las imágenes que adjuntes; nunca las imágenes del archivo. En Ajustes → Asistente IA puedes retirar el permiso y borrar las conversaciones.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			slides: [
-				['Nueva diapositiva y diseño', 'Botón Nueva diapositiva (+) y elige un diseño. Diseño cambia el de la actual.'],
-				['Agregar texto, formas e imágenes', 'Botones Cuadro de texto, Forma, Imagen, Tabla, Gráfico, Video o audio e Ícono. O suelta archivos en la diapositiva.'],
-				['Editar el texto', 'Doble clic en la forma, o selecciónala y pulsa Enter. Esc termina.'],
-				['Organizar y alinear', 'Botón Organizar: traer al frente, alinear, distribuir, voltear. Ctrl+G agrupa.'],
-				['Recortar una imagen', 'Doble clic en la imagen (o Recortar imagen) y arrastra los tiradores oscuros; Enter termina. Ajustes de imagen: transparencia, brillo, contraste.'],
-				['Conectar formas', 'Forma → Líneas y conectores. Arrastra un extremo hasta un punto azul de otra forma para pegarlo.'],
-				['Tema y fondo', 'Botón Tema (colores y fuentes) y Fondo.'],
-				['Transiciones y animaciones', 'Botón Movimiento, o clic derecho → Animar…'],
-				['Reordenar diapositivas y secciones', 'Arrastra las miniaturas. Clic derecho en una miniatura → Agregar sección. Ver → Clasificador de diapositivas.'],
-				['Omitir una diapositiva', 'Clic derecho en su miniatura → Omitir diapositiva.'],
-				['Notas del orador', 'El cuadro bajo la diapositiva.'],
-				['Presentar', 'Presentar (desde la actual) o F5 (desde el principio). Archivo → Presentar con vista del orador.'],
-				['Regla, cuadrícula y guías', 'Menú Ver. Arrastra desde una regla para crear una guía; arrástrala fuera de la diapositiva para quitarla.'],
-				['Exportar', 'Archivo → Exportar como: PowerPoint, PDF, imágenes PNG o notas del orador.']
-			] as [string, string][],
+				{
+					title: 'Diapositivas y notas',
+					tasks: [
+						['Nueva diapositiva y diseño', 'Botón Nueva diapositiva (+) y elige un diseño. Diseño cambia el de la actual.'],
+						['Reordenar diapositivas y secciones', 'Arrastra las miniaturas. Clic derecho en una miniatura → Agregar sección. Ver → Clasificador de diapositivas.'],
+						['Omitir una diapositiva', 'Clic derecho en su miniatura → Omitir diapositiva.'],
+						['Notas del orador', 'El cuadro bajo la diapositiva.']
+					] as [string, string][]
+				},
+				{
+					title: 'Contenido',
+					tasks: [
+						['Agregar texto, formas e imágenes', 'Botones Cuadro de texto, Forma, Imagen, Tabla, Gráfico, Video o audio e Ícono. O suelta archivos en la diapositiva.'],
+						['Editar el texto', 'Doble clic en la forma, o selecciónala y pulsa Enter. Esc termina.'],
+						['Recortar una imagen', 'Doble clic en la imagen (o Recortar imagen) y arrastra los tiradores oscuros; Enter termina. Ajustes de imagen: transparencia, brillo, contraste.'],
+						['Conectar formas', 'Forma → Líneas y conectores. Arrastra un extremo hasta un punto azul de otra forma para pegarlo.']
+					] as [string, string][]
+				},
+				{
+					title: 'Diseño y organización',
+					tasks: [
+						['Organizar y alinear', 'Botón Organizar: traer al frente, alinear, distribuir, voltear. Ctrl+G agrupa.'],
+						['Tema y fondo', 'Botón Tema (colores y fuentes) y Fondo.'],
+						['Regla, cuadrícula y guías', 'Menú Ver. Arrastra desde una regla para crear una guía; arrástrala fuera de la diapositiva para quitarla.']
+					] as [string, string][]
+				},
+				{
+					title: 'Movimiento y presentar',
+					tasks: [
+						['Transiciones y animaciones', 'Botón Movimiento, o clic derecho → Animar…'],
+						['Presentar', 'Presentar (desde la actual) o F5 (desde el principio). Archivo → Presentar con vista del orador.']
+					] as [string, string][]
+				},
+				{
+					title: 'Exportar',
+					tasks: [
+						['Exportar', 'Archivo → Exportar como: PowerPoint, PDF, imágenes PNG o notas del orador.']
+					] as [string, string][]
+				},
+				{
+					title: 'Asistente IA',
+					tasks: [
+						['Abrir el asistente', 'Botón de destellos de la cabecera. La primera vez: Ajustes → Asistente IA → pega tu API key de Gemini y acepta el aviso antes de la primera pregunta.'],
+						['Preguntar o pedir un cambio', 'Escribe en el cuadro de abajo y pulsa Enter (Shift+Enter = nueva línea). Usa la diapositiva y la forma seleccionadas como contexto. Ejemplos: «Crea 3 diapositivas sobre los resultados del trimestre», «Escribe notas del orador para esta diapositiva», «Acorta el texto de esta forma». Detener corta la respuesta.'],
+						['Aceptar o rechazar cambios', 'Los cambios llegan como propuesta con vista previa (miniaturas de las diapositivas). Aceptar los aplica de una vez y Ctrl+Z los deshace; Rechazar no toca el archivo.'],
+						['Acciones rápidas', 'Botones bajo el saludo de una conversación nueva: «Reescribir texto», «Notas del orador», «Continuar presentación», «Diapositiva de resumen».'],
+						['Adjuntar imágenes', 'Pega (Ctrl+V), arrastra sobre el panel o usa el botón de imagen: hasta 4 por mensaje. Solo el asistente las ve; no se insertan en el archivo. Clic en una miniatura la abre en grande (←/→ pasa a la siguiente, Esc cierra).'],
+						['Cuando el asistente pregunta', 'Clic en una opción la envía. Si admite varias, márcalas y pulsa Enviar. «Otra respuesta…» te deja escribir la tuya.'],
+						['Conversaciones', '+ empieza una nueva. El botón Conversaciones abre las anteriores de este archivo (hasta 20, guardadas solo en este navegador).'],
+						['Ancho del panel', 'Arrastra el asa del borde izquierdo del panel; doble clic vuelve al ancho por defecto. Con el asa enfocada, ←/→ también lo cambian.'],
+						['Privacidad', 'Se envían a Google Gemini, con tu API key, el archivo abierto, tu selección y las imágenes que adjuntes; nunca las imágenes del archivo. En Ajustes → Asistente IA puedes retirar el permiso y borrar las conversaciones.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			pdf: [
-				['Moverte por el PDF', 'Índice y páginas muestra el índice y las miniaturas. Escribe un número de página y pulsa Enter.'],
-				['Zoom y vista', 'Botones Acercar / Alejar y ajustar. Vista de página → una o dos páginas, continuo o página por página.'],
-				['Resaltar', 'Herramienta Resaltar texto y selecciona el texto. Su flecha elige el color.'],
-				['Dibujar y borrar', 'Dibujar (color y grosor en su flecha). Borrador: arrastra sobre lo dibujado.'],
-				['Escribir sobre la página', 'Agregar texto y clic donde va. Doble clic para editarlo; Ctrl+Enter guarda.'],
-				['Agregar una nota', 'Nota de texto y clic en la página.'],
-				['Firmar', 'Firma → dibuja o escribe tu nombre → Insertar y luego clic donde va.'],
-				['Rellenar formularios', 'Escribe en los campos de la página; se guardan con el archivo.'],
-				['Mover o borrar anotaciones', 'Herramienta Seleccionar: arrástralas, o Supr.'],
-				['Girar páginas', 'Girar gira todas las páginas. Clic derecho en una miniatura → Girar esta página.'],
-				['Leer en voz alta o traducir', 'Leer en voz alta lee párrafo a párrafo (velocidad y voz en su barra). Traducir usa la key del asistente IA.'],
-				['Descargar o imprimir', 'Descargar PDF (con anotaciones). Archivo → Descargar PDF original. Imprimir.']
-			] as [string, string][]
+				{
+					title: 'Leer y navegar',
+					tasks: [
+						['Moverte por el PDF', 'Índice y páginas muestra el índice y las miniaturas. Escribe un número de página y pulsa Enter.'],
+						['Zoom y vista', 'Botones Acercar / Alejar y ajustar. Vista de página → una o dos páginas, continuo o página por página.'],
+						['Girar páginas', 'Girar gira todas las páginas. Clic derecho en una miniatura → Girar esta página.'],
+						['Leer en voz alta o traducir', 'Leer en voz alta lee párrafo a párrafo (velocidad y voz en su barra). Traducir usa la key del asistente IA.']
+					] as [string, string][]
+				},
+				{
+					title: 'Anotar',
+					tasks: [
+						['Resaltar', 'Herramienta Resaltar texto y selecciona el texto. Su flecha elige el color.'],
+						['Dibujar y borrar', 'Dibujar (color y grosor en su flecha). Borrador: arrastra sobre lo dibujado.'],
+						['Escribir sobre la página', 'Agregar texto y clic donde va. Doble clic para editarlo; Ctrl+Enter guarda.'],
+						['Agregar una nota', 'Nota de texto y clic en la página.'],
+						['Mover o borrar anotaciones', 'Herramienta Seleccionar: arrástralas, o Supr.']
+					] as [string, string][]
+				},
+				{
+					title: 'Formularios y firma',
+					tasks: [
+						['Rellenar formularios', 'Escribe en los campos de la página; se guardan con el archivo.'],
+						['Firmar', 'Firma → dibuja o escribe tu nombre → Insertar y luego clic donde va.']
+					] as [string, string][]
+				},
+				{
+					title: 'Traducir con IA',
+					tasks: [
+						['Traducir', 'Botón Traducir: traduce el texto seleccionado o la página actual con Gemini, en un panel a la derecha. Usa la clave y el modelo del asistente; sin clave, te lleva a Ajustes → Asistente IA.'],
+						['Privacidad', 'Solo se envía a Google Gemini el texto que traduces, con tu API key. El PDF no cambia.']
+					] as [string, string][]
+				},
+				{
+					title: 'Descargar e imprimir',
+					tasks: [
+						['Descargar o imprimir', 'Descargar PDF (con anotaciones). Archivo → Descargar PDF original. Imprimir.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[]
 		},
 		formulasText:
 			'Las fórmulas empiezan con «=» y usan los nombres de Google Sheets en español con «;» entre argumentos y «,» decimal, p. ej. =SUMA(A1:A10), =SI(B2>0;"sí";"no"), =BUSCARV(A2;Hoja2!A:B;2;FALSO) (también se aceptan en inglés). Para otras hojas: Hoja2!A1 o \'Mi hoja\'!A1. Enter cierra los paréntesis y comillas que falten (=SUMA(A1:A3 → =SUMA(A1:A3)).',

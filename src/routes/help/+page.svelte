@@ -5,6 +5,7 @@
 	import AppHeader from '#lib/components/AppHeader.svelte';
 	import { filterHelp, helpContent, HELP_SECTIONS, modKey, type HelpSection } from '#lib/help/content.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
+	import HelpTopics from '#lib/components/HelpTopics.svelte';
 
 	let section = $state<HelpSection>('general');
 	let query = $state('');
@@ -43,32 +44,6 @@
 	<input class="input w-full" type="search" bind:value={query} placeholder={t().help.search} aria-label={t().help.search} />
 	<div role="tabpanel" class="space-y-4">
 		{#if content.intro && !query}<p class="text-sm text-muted">{content.intro}</p>{/if}
-		{#if content.tasks.length}
-			<section class="rounded-xl border border-line bg-surface p-4">
-				<h2 class="mb-2 font-medium">{t().help.howTo}</h2>
-				<dl class="space-y-2 text-sm">
-					{#each content.tasks as task (task.title)}
-						<div>
-							<dt class="font-medium">{task.title}</dt>
-							<dd class="text-muted">{task.how}</dd>
-						</div>
-					{/each}
-				</dl>
-			</section>
-		{/if}
-		{#if content.shortcuts.length}
-			<section class="rounded-xl border border-line bg-surface p-4">
-				<h2 class="mb-2 font-medium">{t().help.shortcuts}</h2>
-				<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-					{#each content.shortcuts as row (row.keys + row.text)}
-						<dt><kbd class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs whitespace-nowrap">{row.keys}</kbd></dt>
-						<dd class="text-muted">{row.text}</dd>
-					{/each}
-				</dl>
-			</section>
-		{/if}
-		{#if !content.tasks.length && !content.shortcuts.length}
-			<p class="text-sm text-muted">{t().help.noResults}</p>
-		{/if}
+		<div class="text-sm"><HelpTopics {section} {content} searching={!!query.trim()} wide /></div>
 	</div>
 </main>

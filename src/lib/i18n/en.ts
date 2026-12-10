@@ -1186,110 +1186,310 @@ const en = {
 		mdIntro: 'The file is saved exactly as you write it. Markdown basics: # Heading, **bold**, *italic*, ~~strikethrough~~, `code`, - list, 1. numbered list, - [ ] task, > quote, [text](https://…) link, ``` code block ```, and tables with | pipes |.',
 		general: 'General',
 		library: 'Library',
-		tasks: {
+		topics: {
 			md: [
-				['Editor, split or preview', 'The View buttons in the toolbar. In split view both sides scroll together. On narrow screens one side shows at a time.'],
-				['Format text', 'Toolbar buttons or shortcuts: Ctrl+B bold, Ctrl+I italic, Ctrl+E code, Ctrl+K link. Select text first to wrap it.'],
-				['Headings', 'Heading button (Normal text, Heading 1–3), or type # , ## or ### at the start of a line.'],
-				['Lists and tasks', 'List buttons, or type - , 1. or - [ ] . Enter continues the list; Enter on an empty item ends it. Tab nests.'],
-				['Insert a table', 'Table button → pick the size. Columns are separated by | and the second line marks the header.'],
-				['Insert an image', 'Insert image button, or paste or drop a picture. It is stored in the app and shown in the preview.'],
-				['Code with colors', 'Code block button, then write the language after ``` (for example ```js).'],
-				['Outline', 'Outline button lists the headings; click one to jump there in the editor and the preview.'],
-				['Find and replace', 'Ctrl+F or Ctrl+H opens the search bar on top of the editor (match case, whole word, regexp).'],
-				['Save to your computer', 'Ctrl+S writes back to the .md it came from. File → Export as: Markdown (a .zip with images/ if it has pictures), web page or Word.'],
-				['Print or PDF', 'File → Print (Ctrl+P) prints the rendered text; choose “Save as PDF” in the print dialog.'],
-				['Turn it into a document', 'File → Convert to document creates a document with this text (the Markdown file stays).'],
-				['Go back to an earlier version', 'File → Version history…']
-			] as [string, string][],
+				{
+					title: 'Writing',
+					tasks: [
+						['Format text', 'Toolbar buttons or shortcuts: Ctrl+B bold, Ctrl+I italic, Ctrl+E code, Ctrl+K link. Select text first to wrap it.'],
+						['Headings', 'Heading button (Normal text, Heading 1–3), or type # , ## or ### at the start of a line.'],
+						['Lists and tasks', 'List buttons, or type - , 1. or - [ ] . Enter continues the list; Enter on an empty item ends it. Tab nests.'],
+						['Code with colors', 'Code block button, then write the language after ``` (for example ```js).']
+					] as [string, string][]
+				},
+				{
+					title: 'Insert',
+					tasks: [
+						['Insert a table', 'Table button → pick the size. Columns are separated by | and the second line marks the header.'],
+						['Insert an image', 'Insert image button, or paste or drop a picture. It is stored in the app and shown in the preview.']
+					] as [string, string][]
+				},
+				{
+					title: 'View and navigation',
+					tasks: [
+						['Editor, split or preview', 'The View buttons in the toolbar. In split view both sides scroll together. On narrow screens one side shows at a time.'],
+						['Outline', 'Outline button lists the headings; click one to jump there in the editor and the preview.'],
+						['Find and replace', 'Ctrl+F or Ctrl+H opens the search bar on top of the editor (match case, whole word, regexp).']
+					] as [string, string][]
+				},
+				{
+					title: 'Save and export',
+					tasks: [
+						['Save to your computer', 'Ctrl+S writes back to the .md it came from. File → Export as: Markdown (a .zip with images/ if it has pictures), web page or Word.'],
+						['Print or PDF', 'File → Print (Ctrl+P) prints the rendered text; choose “Save as PDF” in the print dialog.'],
+						['Turn it into a document', 'File → Convert to document creates a document with this text (the Markdown file stays).'],
+						['Go back to an earlier version', 'File → Version history…']
+					] as [string, string][]
+				},
+				{
+					title: 'AI assistant',
+					tasks: [
+						['Open the assistant', 'Sparkles button in the header. The first time: Settings → AI assistant → paste your Gemini API key, and accept the notice before the first question.'],
+						['Ask or request a change', 'Type in the box at the bottom and press Enter (Shift+Enter = new line). It uses the selected text as context. Examples: "Summarize the text in a section at the top", "Turn this list into a table", "Fix the spelling". Stop cuts the answer short.'],
+						['Accept or reject changes', 'Changes arrive as a proposal with a preview (the text before and after). Accept applies them at once and Ctrl+Z undoes them; Reject leaves the file untouched.'],
+						['Quick actions', 'Buttons under the greeting of a new conversation: «Improve writing», «More formal», «Shorter», «Longer», «Fix spelling», «Translate to Spanish», «Summarize», «Continue writing».'],
+						['Attach images', 'Paste (Ctrl+V), drop on the panel or use the image button: up to 4 per message. Only the assistant sees them; they are not inserted into the file. Click a thumbnail to see it full size (←/→ for the next one, Esc closes).'],
+						['When the assistant asks', 'Click an option to send it. If several are allowed, tick them and press Send. "Other answer…" lets you type your own.'],
+						['Conversations', '+ starts a new one. The Conversations button opens the earlier ones of this file (up to 20, kept only in this browser).'],
+						['Panel width', 'Drag the grip on the left edge of the panel; double click restores the default width. With the grip focused, ←/→ change it too.'],
+						['Privacy', 'The open file, your selection and the images you attach are sent to Google Gemini with your API key; never the images in the file. Settings → AI assistant lets you withdraw permission and delete the conversations.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			general: [
-				['Change the language or the theme', 'Settings → General → Language or Theme. The theme button in the header also cycles System → Light → Dark.'],
-				['Keep the browser from deleting your files', 'Settings → Storage → Persistence: ask the browser to keep the storage.'],
-				['Back up or move to another browser', 'Settings → Storage → Export library (.zip). In the other browser: Import library (.zip).'],
-				['Install as an app', 'Settings → About → Install app. It opens in its own window and works offline.'],
-				['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor. When it asks you something, click an answer or type your own (Other answer…). You can attach images (paste, drop or the image button) for it to see: a screenshot of a table, a chart, a photo. Click an image to see it full size (←/→ for the next one). Drag the left edge of the panel to widen it; double click restores its width.'],
-				['Help for the open editor', 'The “?” button in the editor header, or Ctrl+/.']
-			] as [string, string][],
+				{
+					title: 'Settings and data',
+					tasks: [
+						['Change the language or the theme', 'Settings → General → Language or Theme. The theme button in the header also cycles System → Light → Dark.'],
+						['Keep the browser from deleting your files', 'Settings → Storage → Persistence: ask the browser to keep the storage.'],
+						['Back up or move to another browser', 'Settings → Storage → Export library (.zip). In the other browser: Import library (.zip).'],
+						['Install as an app', 'Settings → About → Install app. It opens in its own window and works offline.'],
+						['Help for the open editor', 'The “?” button in the editor header, or Ctrl+/.']
+					] as [string, string][]
+				},
+				{
+					title: 'AI assistant',
+					tasks: [
+						['Use the AI assistant', 'Settings → AI assistant: paste your Gemini API key. Then use the sparkles button in each editor. When it asks you something, click an answer or type your own (Other answer…). You can attach images (paste, drop or the image button) for it to see: a screenshot of a table, a chart, a photo. Click an image to see it full size (←/→ for the next one). Drag the left edge of the panel to widen it; double click restores its width.'],
+						['Choose the model', 'Settings → AI assistant → Model. By default, the newest stable flash model.'],
+						['Privacy and data', 'Only what the assistant needs (open file, selection, attached images) is sent to Google Gemini, with your API key. Settings → AI assistant: withdraw permission, delete the conversations or remove the key.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			library: [
-				['Create a file or a folder', 'New file → Document, Spreadsheet, Presentation or Folder. Or right click an empty area.'],
-				['Start from a template', 'New file → From a template…'],
-				['Open files from your computer', 'Open file, or drop the files on the page: .docx, .xlsx, .pptx, .pdf, .csv, .md, .txt and the old .doc, .xls, .ppt.'],
-				['Move into a folder', 'Drag onto the folder or onto the path at the top, or Move to… in the selection bar or the right click menu (also Ctrl+X, then Ctrl+V).'],
-				['Copy', 'Duplicate puts the copy next to the original. Ctrl+C, then Ctrl+V in another folder, copies there.'],
-				['Download', 'Download in the selection bar or the right click menu: one file in its format (Office or PDF); a folder or several items in a .zip.'],
-				['Rename', 'F2, or Rename in the right click menu.'],
-				['Delete and recover', 'Move to trash (Delete) asks first. In the Trash tab: Restore, Delete forever or Empty trash.'],
-				['Find a file', 'Search by title looks in the whole library. The tabs filter the open folder by type.'],
-				['See details', 'Right click → File information: size, dates and location.'],
-				['List or grid, sorting', 'The List / Grid buttons. In the list, click a column header to sort (again to reverse).'],
-				['Delete all Mai Docs data', 'Settings → Storage → Delete all data…: offers a backup first and asks you to type DELETE. Only Mai Docs data goes, not other sites on the same address.']
-			] as [string, string][],
+				{
+					title: 'Files and folders',
+					tasks: [
+						['Create a file or a folder', 'New file → Document, Spreadsheet, Presentation or Folder. Or right click an empty area.'],
+						['Start from a template', 'New file → From a template…'],
+						['Open files from your computer', 'Open file, or drop the files on the page: .docx, .xlsx, .pptx, .pdf, .csv, .md, .txt and the old .doc, .xls, .ppt.'],
+						['Download', 'Download in the selection bar or the right click menu: one file in its format (Office or PDF); a folder or several items in a .zip.'],
+						['Rename', 'F2, or Rename in the right click menu.'],
+						['See details', 'Right click → File information: size, dates and location.']
+					] as [string, string][]
+				},
+				{
+					title: 'Organize',
+					tasks: [
+						['Move into a folder', 'Drag onto the folder or onto the path at the top, or Move to… in the selection bar or the right click menu (also Ctrl+X, then Ctrl+V).'],
+						['Copy', 'Duplicate puts the copy next to the original. Ctrl+C, then Ctrl+V in another folder, copies there.'],
+						['Find a file', 'Search by title looks in the whole library. The tabs filter the open folder by type.'],
+						['List or grid, sorting', 'The List / Grid buttons. In the list, click a column header to sort (again to reverse).']
+					] as [string, string][]
+				},
+				{
+					title: 'Delete and recover',
+					tasks: [
+						['Delete and recover', 'Move to trash (Delete) asks first. In the Trash tab: Restore, Delete forever or Empty trash.'],
+						['Delete all Mai Docs data', 'Settings → Storage → Delete all data…: offers a backup first and asks you to type DELETE. Only Mai Docs data goes, not other sites on the same address.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			docs: [
-				['Headings and styles', 'Paragraph style list (Normal text, Title, Subtitle, Heading 1–4), or Ctrl+Alt+1–3.'],
-				['Insert a table', 'Table button → pick the size. With the cursor in the table, the same menu adds or deletes rows and columns, merges cells and sets colors and borders.'],
-				['Insert an image', 'Insert image button, or paste or drop it. Right click it to align it, wrap text or add a caption.'],
-				['Table of contents', 'Insert (+) → Table of contents. It follows the headings by itself.'],
-				['Footnote', 'Insert (+) → Footnote, or Ctrl+Alt+F. Type its text in the notes list under the page.'],
-				['Header, footer and page numbers', 'File → Header & footer… → + Page number.'],
-				['Paper size and margins', 'File → Page setup.'],
-				['Line spacing', 'Line & paragraph spacing button: single, 1.15, 1.5, double…, space before or after, first line indent.'],
-				['Copy formatting', 'Paint format button, then select the target text. Double click keeps it on; Esc turns it off.'],
-				['Chart', 'Insert (+) → Chart from a spreadsheet or New chart with data. Double click the chart to edit it.'],
-				['Link', 'Link button, or right click → Link…'],
-				['Export or print', 'File → Export as: Word, Markdown, web page, plain text or Download PDF. File → Print / PDF.'],
-				['Go back to an earlier version', 'File → Version history…'],
-				['Outline and reading mode', 'Document outline button lists the headings; the book button hides the toolbar to read.'],
-				['Spelling suggestions', 'Ctrl+right click opens the browser menu with the suggestions.']
-			] as [string, string][],
+				{
+					title: 'Text and styles',
+					tasks: [
+						['Headings and styles', 'Paragraph style list (Normal text, Title, Subtitle, Heading 1–4), or Ctrl+Alt+1–3.'],
+						['Line spacing', 'Line & paragraph spacing button: single, 1.15, 1.5, double…, space before or after, first line indent.'],
+						['Copy formatting', 'Paint format button, then select the target text. Double click keeps it on; Esc turns it off.'],
+						['Link', 'Link button, or right click → Link…'],
+						['Spelling suggestions', 'Ctrl+right click opens the browser menu with the suggestions.']
+					] as [string, string][]
+				},
+				{
+					title: 'Insert',
+					tasks: [
+						['Insert a table', 'Table button → pick the size. With the cursor in the table, the same menu adds or deletes rows and columns, merges cells and sets colors and borders.'],
+						['Insert an image', 'Insert image button, or paste or drop it. Right click it to align it, wrap text or add a caption.'],
+						['Chart', 'Insert (+) → Chart from a spreadsheet or New chart with data. Double click the chart to edit it.'],
+						['Table of contents', 'Insert (+) → Table of contents. It follows the headings by itself.'],
+						['Footnote', 'Insert (+) → Footnote, or Ctrl+Alt+F. Type its text in the notes list under the page.']
+					] as [string, string][]
+				},
+				{
+					title: 'Page and view',
+					tasks: [
+						['Paper size and margins', 'File → Page setup.'],
+						['Header, footer and page numbers', 'File → Header & footer… → + Page number.'],
+						['Outline and reading mode', 'Document outline button lists the headings; the book button hides the toolbar to read.']
+					] as [string, string][]
+				},
+				{
+					title: 'Export and versions',
+					tasks: [
+						['Export or print', 'File → Export as: Word, Markdown, web page, plain text or Download PDF. File → Print / PDF.'],
+						['Go back to an earlier version', 'File → Version history…']
+					] as [string, string][]
+				},
+				{
+					title: 'AI assistant',
+					tasks: [
+						['Open the assistant', 'Sparkles button in the header. The first time: Settings → AI assistant → paste your Gemini API key, and accept the notice before the first question.'],
+						['Ask or request a change', 'Type in the box at the bottom and press Enter (Shift+Enter = new line). It uses the selected text as context. Examples: "Rewrite the introduction shorter", "Add a table with the months of the year at the end", "How do I add page numbers?". Stop cuts the answer short.'],
+						['Accept or reject changes', 'Changes arrive as a proposal with a preview (the text before and after). Accept applies them at once and Ctrl+Z undoes them; Reject leaves the file untouched.'],
+						['Quick actions', 'Buttons under the greeting of a new conversation: «Improve writing», «More formal», «Shorter», «Longer», «Fix spelling», «Translate to Spanish», «Summarize», «Continue writing».'],
+						['Attach images', 'Paste (Ctrl+V), drop on the panel or use the image button: up to 4 per message. Only the assistant sees them; they are not inserted into the file. Click a thumbnail to see it full size (←/→ for the next one, Esc closes).'],
+						['When the assistant asks', 'Click an option to send it. If several are allowed, tick them and press Send. "Other answer…" lets you type your own.'],
+						['Conversations', '+ starts a new one. The Conversations button opens the earlier ones of this file (up to 20, kept only in this browser).'],
+						['Panel width', 'Drag the grip on the left edge of the panel; double click restores the default width. With the grip focused, ←/→ change it too.'],
+						['Privacy', 'The open file, your selection and the images you attach are sent to Google Gemini with your API key; never the images in the file. Settings → AI assistant lets you withdraw permission and delete the conversations.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			sheets: [
-				['Write a formula', 'Type = and the function: suggestions appear (Tab accepts) with a help card. Click cells to insert their reference; F4 fixes it ($A$1).'],
-				['Number format', 'Currency, Percent and decimals buttons, or 123 → Number format (Custom… for your own code). In a percent cell, 60 or 0.6 become 60 %.'],
-				['Name cells in the assistant chat', 'In the chat, type @: pick the selection, a sheet or a column header (inserts the range of its data), or click or drag on the sheet to insert the reference. References you write (B2, A1:C5) are colored and outlined on the sheet. Esc closes the list.'],
-				['Freeze rows or columns', 'Freeze button → 1 or 2 rows or columns, or up to the current cell.'],
-				['Sort and filter', 'Sort A → Z / Z → A buttons. Create filter, then the ▼ of each column filters by condition or by values.'],
-				['Insert or delete rows and columns', 'Right click a cell or a row or column header.'],
-				['Hide rows or columns', 'Right click the header → Hide. The small arrows on the header show them again.'],
-				['Merge cells', 'Merge cells button (again to unmerge).'],
-				['Conditional formatting', 'Data button → Conditional formatting… (also in the right click menu).'],
-				['Dropdown lists and checkboxes', 'Data → Data validation…'],
-				['Remove duplicates or split text', 'Data → Remove duplicates… or Split text to columns…'],
-				['Chart or image', 'Insert (+) → Chart, Image or Image in cell.'],
-				['Paste values only', 'Ctrl+Shift+V, or right click → Paste special.'],
-				['Fill a series', 'Drag the small square at the corner of the selection. Ctrl+D / Ctrl+R copy down / right.'],
-				['Sheets', '+ adds one. Right click a tab: rename, duplicate, move or delete.'],
-				['Print or PDF', 'File → Print / PDF… (Ctrl+P): sheet, selection or workbook, scale and margins.'],
-				['Export', 'File → Export as → Excel (.xlsx) or CSV.']
-			] as [string, string][],
+				{
+					title: 'Formulas and data',
+					tasks: [
+						['Write a formula', 'Type = and the function: suggestions appear (Tab accepts) with a help card. Click cells to insert their reference; F4 fixes it ($A$1).'],
+						['Fill a series', 'Drag the small square at the corner of the selection. Ctrl+D / Ctrl+R copy down / right.'],
+						['Paste values only', 'Ctrl+Shift+V, or right click → Paste special.'],
+						['Sort and filter', 'Sort A → Z / Z → A buttons. Create filter, then the ▼ of each column filters by condition or by values.'],
+						['Dropdown lists and checkboxes', 'Data → Data validation…'],
+						['Remove duplicates or split text', 'Data → Remove duplicates… or Split text to columns…']
+					] as [string, string][]
+				},
+				{
+					title: 'Format',
+					tasks: [
+						['Number format', 'Currency, Percent and decimals buttons, or 123 → Number format (Custom… for your own code). In a percent cell, 60 or 0.6 become 60 %.'],
+						['Merge cells', 'Merge cells button (again to unmerge).'],
+						['Conditional formatting', 'Data button → Conditional formatting… (also in the right click menu).']
+					] as [string, string][]
+				},
+				{
+					title: 'Rows, columns and sheets',
+					tasks: [
+						['Freeze rows or columns', 'Freeze button → 1 or 2 rows or columns, or up to the current cell.'],
+						['Insert or delete rows and columns', 'Right click a cell or a row or column header.'],
+						['Hide rows or columns', 'Right click the header → Hide. The small arrows on the header show them again.'],
+						['Sheets', '+ adds one. Right click a tab: rename, duplicate, move or delete.']
+					] as [string, string][]
+				},
+				{
+					title: 'Charts and images',
+					tasks: [
+						['Chart or image', 'Insert (+) → Chart, Image or Image in cell.']
+					] as [string, string][]
+				},
+				{
+					title: 'Print and export',
+					tasks: [
+						['Print or PDF', 'File → Print / PDF… (Ctrl+P): sheet, selection or workbook, scale and margins.'],
+						['Export', 'File → Export as → Excel (.xlsx) or CSV.']
+					] as [string, string][]
+				},
+				{
+					title: 'AI assistant',
+					tasks: [
+						['Open the assistant', 'Sparkles button in the header. The first time: Settings → AI assistant → paste your Gemini API key, and accept the notice before the first question.'],
+						['Ask or request a change', 'Type in the box at the bottom and press Enter (Shift+Enter = new line). It uses the selected cells as context. Examples: "Sum column C in C20", "Highlight the negatives in B2:B50 in red", "Sort the table by date", "What does this formula do?". Stop cuts the answer short.'],
+						['Name cells in the assistant chat', 'In the chat, type @: pick the selection, a sheet or a column header (inserts the range of its data), or click or drag on the sheet to insert the reference. References you write (B2, A1:C5) are colored and outlined on the sheet. Esc closes the list.'],
+						['Accept or reject changes', 'Changes arrive as a proposal with a preview (the cells that change). Accept applies them at once and Ctrl+Z undoes them; Reject leaves the file untouched.'],
+						['Quick actions', 'Buttons under the greeting of a new conversation: «Explain selection», «Analyze data», «Write a formula», «Highlight values».'],
+						['Attach images', 'Paste (Ctrl+V), drop on the panel or use the image button: up to 4 per message. Only the assistant sees them; they are not inserted into the file. Click a thumbnail to see it full size (←/→ for the next one, Esc closes).'],
+						['When the assistant asks', 'Click an option to send it. If several are allowed, tick them and press Send. "Other answer…" lets you type your own.'],
+						['Conversations', '+ starts a new one. The Conversations button opens the earlier ones of this file (up to 20, kept only in this browser).'],
+						['Panel width', 'Drag the grip on the left edge of the panel; double click restores the default width. With the grip focused, ←/→ change it too.'],
+						['Privacy', 'The open file, your selection and the images you attach are sent to Google Gemini with your API key; never the images in the file. Settings → AI assistant lets you withdraw permission and delete the conversations.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			slides: [
-				['New slide and layout', 'New slide (+) button and pick a layout. Layout changes the current one.'],
-				['Add text, shapes and pictures', 'Text box, Shape, Image, Table, Chart, Video or audio and Icon buttons. Or drop files on the slide.'],
-				['Edit text', 'Double click the shape, or select it and press Enter. Esc stops editing.'],
-				['Arrange and align', 'Arrange button: bring to front, align, distribute, flip. Ctrl+G groups.'],
-				['Crop an image', 'Double click the image (or Crop image) and drag the dark handles; Enter finishes. Image adjustments: transparency, brightness, contrast.'],
-				['Connect shapes', 'Shape → Lines and connectors. Drag an end onto a blue point of another shape to glue it.'],
-				['Theme and background', 'Theme button (colors and fonts) and Background.'],
-				['Transitions and animations', 'Motion button, or right click → Animate…'],
-				['Reorder slides and sections', 'Drag the thumbnails. Right click a thumbnail → Add section. View → Slide sorter.'],
-				['Skip a slide', 'Right click its thumbnail → Skip slide.'],
-				['Speaker notes', 'The box under the slide.'],
-				['Present', 'Present (from the current slide) or F5 (from the beginning). File → Present with presenter view.'],
-				['Ruler, grid and guides', 'View menu. Drag from a ruler to add a guide; drag it off the slide to remove it.'],
-				['Export', 'File → Export as: PowerPoint, PDF, PNG images or speaker notes.']
-			] as [string, string][],
+				{
+					title: 'Slides and notes',
+					tasks: [
+						['New slide and layout', 'New slide (+) button and pick a layout. Layout changes the current one.'],
+						['Reorder slides and sections', 'Drag the thumbnails. Right click a thumbnail → Add section. View → Slide sorter.'],
+						['Skip a slide', 'Right click its thumbnail → Skip slide.'],
+						['Speaker notes', 'The box under the slide.']
+					] as [string, string][]
+				},
+				{
+					title: 'Content',
+					tasks: [
+						['Add text, shapes and pictures', 'Text box, Shape, Image, Table, Chart, Video or audio and Icon buttons. Or drop files on the slide.'],
+						['Edit text', 'Double click the shape, or select it and press Enter. Esc stops editing.'],
+						['Crop an image', 'Double click the image (or Crop image) and drag the dark handles; Enter finishes. Image adjustments: transparency, brightness, contrast.'],
+						['Connect shapes', 'Shape → Lines and connectors. Drag an end onto a blue point of another shape to glue it.']
+					] as [string, string][]
+				},
+				{
+					title: 'Design and arrangement',
+					tasks: [
+						['Arrange and align', 'Arrange button: bring to front, align, distribute, flip. Ctrl+G groups.'],
+						['Theme and background', 'Theme button (colors and fonts) and Background.'],
+						['Ruler, grid and guides', 'View menu. Drag from a ruler to add a guide; drag it off the slide to remove it.']
+					] as [string, string][]
+				},
+				{
+					title: 'Motion and presenting',
+					tasks: [
+						['Transitions and animations', 'Motion button, or right click → Animate…'],
+						['Present', 'Present (from the current slide) or F5 (from the beginning). File → Present with presenter view.']
+					] as [string, string][]
+				},
+				{
+					title: 'Export',
+					tasks: [
+						['Export', 'File → Export as: PowerPoint, PDF, PNG images or speaker notes.']
+					] as [string, string][]
+				},
+				{
+					title: 'AI assistant',
+					tasks: [
+						['Open the assistant', 'Sparkles button in the header. The first time: Settings → AI assistant → paste your Gemini API key, and accept the notice before the first question.'],
+						['Ask or request a change', 'Type in the box at the bottom and press Enter (Shift+Enter = new line). It uses the selected slide and shape as context. Examples: "Create 3 slides about the quarter\'s results", "Write speaker notes for this slide", "Shorten the text of this shape". Stop cuts the answer short.'],
+						['Accept or reject changes', 'Changes arrive as a proposal with a preview (slide thumbnails). Accept applies them at once and Ctrl+Z undoes them; Reject leaves the file untouched.'],
+						['Quick actions', 'Buttons under the greeting of a new conversation: «Rewrite text», «Speaker notes», «Continue deck», «Summary slide».'],
+						['Attach images', 'Paste (Ctrl+V), drop on the panel or use the image button: up to 4 per message. Only the assistant sees them; they are not inserted into the file. Click a thumbnail to see it full size (←/→ for the next one, Esc closes).'],
+						['When the assistant asks', 'Click an option to send it. If several are allowed, tick them and press Send. "Other answer…" lets you type your own.'],
+						['Conversations', '+ starts a new one. The Conversations button opens the earlier ones of this file (up to 20, kept only in this browser).'],
+						['Panel width', 'Drag the grip on the left edge of the panel; double click restores the default width. With the grip focused, ←/→ change it too.'],
+						['Privacy', 'The open file, your selection and the images you attach are sent to Google Gemini with your API key; never the images in the file. Settings → AI assistant lets you withdraw permission and delete the conversations.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[],
 			pdf: [
-				['Move around', 'Contents and pages shows the outline and the thumbnails. Type a page number and press Enter.'],
-				['Zoom and layout', 'Zoom in / out and fit buttons. Page view → one or two pages, continuous or page by page.'],
-				['Highlight', 'Highlight text tool, then select the text. Its arrow picks the color.'],
-				['Draw and erase', 'Draw (color and thickness in its arrow). Eraser: drag over what you drew.'],
-				['Write on the page', 'Add text and click where it goes. Double click to edit it; Ctrl+Enter saves.'],
-				['Add a note', 'Text note and click on the page.'],
-				['Sign', 'Signature → draw or type your name → Insert, then click where it goes.'],
-				['Fill in forms', 'Type in the fields on the page; they are saved with the file.'],
-				['Move or delete annotations', 'Select tool: drag them, or Delete.'],
-				['Rotate pages', 'Rotate turns every page. Right click a thumbnail → Rotate this page.'],
-				['Read aloud or translate', 'Read aloud reads paragraph by paragraph (speed and voice in its bar). Translate uses the AI assistant’s key.'],
-				['Download or print', 'Download PDF (with annotations). File → Download original PDF. Print.']
-			] as [string, string][]
+				{
+					title: 'Read and navigate',
+					tasks: [
+						['Move around', 'Contents and pages shows the outline and the thumbnails. Type a page number and press Enter.'],
+						['Zoom and layout', 'Zoom in / out and fit buttons. Page view → one or two pages, continuous or page by page.'],
+						['Rotate pages', 'Rotate turns every page. Right click a thumbnail → Rotate this page.'],
+						['Read aloud or translate', 'Read aloud reads paragraph by paragraph (speed and voice in its bar). Translate uses the AI assistant’s key.']
+					] as [string, string][]
+				},
+				{
+					title: 'Annotate',
+					tasks: [
+						['Highlight', 'Highlight text tool, then select the text. Its arrow picks the color.'],
+						['Draw and erase', 'Draw (color and thickness in its arrow). Eraser: drag over what you drew.'],
+						['Write on the page', 'Add text and click where it goes. Double click to edit it; Ctrl+Enter saves.'],
+						['Add a note', 'Text note and click on the page.'],
+						['Move or delete annotations', 'Select tool: drag them, or Delete.']
+					] as [string, string][]
+				},
+				{
+					title: 'Forms and signature',
+					tasks: [
+						['Fill in forms', 'Type in the fields on the page; they are saved with the file.'],
+						['Sign', 'Signature → draw or type your name → Insert, then click where it goes.']
+					] as [string, string][]
+				},
+				{
+					title: 'Translate with AI',
+					tasks: [
+						['Translate', 'Translate button: translates the selected text or the current page with Gemini, in a panel on the right. It uses the assistant\'s key and model; without a key it takes you to Settings → AI assistant.'],
+						['Privacy', 'Only the text you translate is sent to Google Gemini, with your API key. The PDF does not change.']
+					] as [string, string][]
+				},
+				{
+					title: 'Download and print',
+					tasks: [
+						['Download or print', 'Download PDF (with annotations). File → Download original PDF. Print.']
+					] as [string, string][]
+				}
+			] as { title: string; tasks: [string, string][] }[]
 		},
 		formulasText:
 			'Formulas start with “=”, e.g. =SUM(A1:A10), =IF(B2>0,"yes","no"), =VLOOKUP(A2,Sheet2!A:B,2,FALSE). Reference other sheets with Sheet2!A1 or \'My sheet\'!A1. Enter closes parentheses and quotes left open (=SUM(A1:A3 → =SUM(A1:A3)).',

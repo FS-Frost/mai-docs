@@ -1,5 +1,6 @@
-// Help content per section (decided 2026-12-06): shortcuts + short "how to" tasks. One source for the in-editor
-// help panel (HelpPanel.svelte) and the /help page. Texts live in the i18n dictionaries (help.*); key combos here.
+// Help content per section (decided 2026-12-06): topics of short "how to" tasks + a last "shortcuts" topic, shown as
+// an accordion (topics decided 2026-12-10). One source for the in-editor help panel (HelpPanel.svelte) and the /help
+// page (both through HelpTopics.svelte). Texts live in the i18n dictionaries (help.topics.*); key combos here.
 // When menus or shortcuts change, update this and the dictionaries.
 import type { Dict } from '../i18n/en.ts';
 
@@ -8,7 +9,13 @@ export const HELP_SECTIONS: HelpSection[] = ['general', 'library', 'docs', 'shee
 
 export type HelpRow = { keys: string; text: string };
 export type HelpTask = { title: string; how: string };
-export type HelpContent = { title: string; intro?: string; shortcuts: HelpRow[]; tasks: HelpTask[] };
+/** id = position in the section ('0', '1'…) or 'keys' for the shortcuts; remembered as the open topic. */
+export type HelpTopic = { id: string; title: string; tasks: HelpTask[]; shortcuts: HelpRow[] };
+export type HelpContent = { title: string; intro?: string; topics: HelpTopic[] };
+
+/** Every task / shortcut of a section, in topic order. */
+export const allTasks = (c: HelpContent) => c.topics.flatMap((t) => t.tasks);
+export const allShortcuts = (c: HelpContent) => c.topics.flatMap((t) => t.shortcuts);
 
 /** "⌘" on Apple keyboards, else "Ctrl". */
 export const modKey = () => (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl');
@@ -18,8 +25,19 @@ export const isHelpKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.al
 
 const rows = (list: [string, string][]): HelpRow[] => list.map(([keys, text]) => ({ keys, text }));
 const tasks = (list: [string, string][]): HelpTask[] => list.map(([title, how]) => ({ title, how }));
+type Section = { title: string; intro?: string; tasks: { title: string; tasks: [string, string][] }[]; shortcuts: HelpRow[] };
+/** Dictionary topics + the shortcuts as the last topic. */
+const withTopics = (d: Dict, s: Section): HelpContent => ({
+	title: s.title,
+	intro: s.intro,
+	topics: [...s.tasks.map((t, i) => ({ id: String(i), title: t.title, tasks: tasks(t.tasks), shortcuts: [] })), { id: 'keys', title: d.help.shortcuts, tasks: [], shortcuts: s.shortcuts }]
+});
 
 export function helpContent(d: Dict, section: HelpSection, mod = 'Ctrl'): HelpContent {
+	return withTopics(d, sectionContent(d, section, mod));
+}
+
+function sectionContent(d: Dict, section: HelpSection, mod: string): Section {
 	const h = d.help;
 	const k = h.keys;
 	const open = `${mod}+/`;
@@ -28,7 +46,7 @@ export function helpContent(d: Dict, section: HelpSection, mod = 'Ctrl'): HelpCo
 			return {
 				title: h.general,
 				intro: h.storageText,
-				tasks: tasks(h.tasks.general),
+				tasks: h.topics.general,
 				shortcuts: rows([
 					[`${mod}+S`, k.save],
 					[`${mod}+F / ${mod}+H`, k.find],
@@ -40,7 +58,7 @@ export function helpContent(d: Dict, section: HelpSection, mod = 'Ctrl'): HelpCo
 		case 'library':
 			return {
 				title: h.library,
-				tasks: tasks(h.tasks.library),
+				tasks: h.topics.library,
 				shortcuts: rows([
 					['Enter / Space / ← ↑ → ↓', k.libOpen],
 					[`${mod}+A`, k.libSelectAll],
@@ -56,7 +74,7 @@ export function helpContent(d: Dict, section: HelpSection, mod = 'Ctrl'): HelpCo
 		case 'docs':
 			return {
 				title: h.docs,
-				tasks: tasks(h.tasks.docs),
+				tasks: h.topics.docs,
 				shortcuts: rows([
 					[open, k.openHelp],
 					[`${mod}+S`, k.save],
@@ -76,7 +94,7 @@ export function helpContent(d: Dict, section: HelpSection, mod = 'Ctrl'): HelpCo
 			return {
 				title: h.sheets,
 				intro: h.formulasText,
-				tasks: tasks(h.tasks.sheets),
+				tasks: h.topics.sheets,
 				shortcuts: rows([
 					[open, k.openHelp],
 					['← ↑ → ↓', k.move],
@@ -114,20 +132,20 @@ export function helpContent(d: Dict, section: HelpSection, mod = 'Ctrl'): HelpCo
 		case 'slides':
 			return {
 				title: h.slides,
-				tasks: tasks(h.tasks.slides),
+				tasks: h.topics.slides,
 				shortcuts: rows(SLIDES_KEYS(mod).map(([keys, key]) => [keys, k[key]]))
 			};
 		case 'pdf':
 			return {
 				title: h.pdf,
-				tasks: tasks(h.tasks.pdf),
+				tasks: h.topics.pdf,
 				shortcuts: rows(PDF_KEYS(mod).map(([keys, key]) => [keys, k[key]]))
 			};
 		case 'md':
 			return {
 				title: h.md,
 				intro: h.mdIntro,
-				tasks: tasks(h.tasks.md),
+				tasks: h.topics.md,
 				shortcuts: rows(MD_KEYS(mod).map(([keys, key]) => [keys, k[key]]))
 			};
 	}
@@ -184,7 +202,8 @@ const MD_KEYS = (mod: string): [string, KeyText][] => [
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Keeps the rows and tasks that contain every word of the query (accents and case ignored). */
+/** Keeps the rows and tasks that contain every word of the query (accents and case ignored); a topic whose title
+ * matches keeps all its entries; topics left empty are dropped. */
 export function filterHelp(c: HelpContent, query: string): HelpContent {
 	const words = fold(query).split(/\s+/).filter(Boolean);
 	if (!words.length) return c;
@@ -192,5 +211,36 @@ export function filterHelp(c: HelpContent, query: string): HelpContent {
 		const text = fold(parts.join(' '));
 		return words.every((w) => text.includes(w));
 	};
-	return { ...c, tasks: c.tasks.filter((t) => hit(t.title, t.how)), shortcuts: c.shortcuts.filter((r) => hit(r.keys, r.text)) };
+	const topics = c.topics
+		.map((t) => (hit(t.title) ? t : { ...t, tasks: t.tasks.filter((x) => hit(x.title, x.how)), shortcuts: t.shortcuts.filter((r) => hit(r.keys, r.text)) }))
+		.filter((t) => t.tasks.length || t.shortcuts.length);
+	return { ...c, topics };
+}
+
+/** Topic to open: the remembered one if the section still has it (null = the user closed them all), else the first. */
+export function openTopic(c: HelpContent, remembered: string | null | undefined): string | null {
+	if (remembered === null) return null;
+	if (remembered && c.topics.some((t) => t.id === remembered)) return remembered;
+	return c.topics[0]?.id ?? null;
+}
+
+const OPEN_KEY = 'mai.helpOpen';
+
+/** Last open topic per section (localStorage 'mai.helpOpen' = { section: topic id }; null = all closed). */
+export function readOpen(section: HelpSection): string | null | undefined {
+	try {
+		return (JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}') as Record<string, string | null>)[section];
+	} catch {
+		return undefined;
+	}
+}
+
+export function saveOpen(section: HelpSection, id: string | null) {
+	try {
+		const all = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}') as Record<string, string | null>;
+		all[section] = id;
+		localStorage.setItem(OPEN_KEY, JSON.stringify(all));
+	} catch {
+		/* private mode */
+	}
 }

@@ -4,6 +4,7 @@
 	import { filterHelp, helpContent, modKey, type HelpSection } from '../help/content.ts';
 	import { t } from '../i18n/index.svelte.ts';
 	import Icon from './Icon.svelte';
+	import HelpTopics from './HelpTopics.svelte';
 
 	let { section, onclose }: { section: HelpSection; onclose: () => void } = $props();
 
@@ -22,7 +23,7 @@
 		<h2 class="flex-1 truncate text-sm font-semibold">{t().help.panelTitle(content.title)}</h2>
 		<button class="tb" aria-label={t().common.close} title="{t().common.close} (Esc)" onclick={onclose}><Icon name="x" size={16} /></button>
 	</div>
-	<div class="border-b border-line p-2">
+	<div class="p-2">
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -40,36 +41,8 @@
 			}}
 		/>
 	</div>
-	<div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 text-sm">
-		{#if content.tasks.length}
-			<section>
-				<h3 class="mb-1.5 text-xs font-semibold tracking-wide text-faint uppercase">{t().help.howTo}</h3>
-				<ul class="space-y-2">
-					{#each content.tasks as task (task.title)}
-						<li>
-							<p class="font-medium">{task.title}</p>
-							<p class="text-muted">{task.how}</p>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-		{#if content.shortcuts.length}
-			<section>
-				<h3 class="mb-1.5 text-xs font-semibold tracking-wide text-faint uppercase">{t().help.shortcuts}</h3>
-				<dl class="space-y-1.5">
-					{#each content.shortcuts as row (row.keys + row.text)}
-						<div>
-							<dt><kbd class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs">{row.keys}</kbd></dt>
-							<dd class="mt-0.5 text-muted">{row.text}</dd>
-						</div>
-					{/each}
-				</dl>
-			</section>
-		{/if}
-		{#if !content.tasks.length && !content.shortcuts.length}
-			<p class="text-muted">{t().help.noResults}</p>
-		{/if}
+	<div class="min-h-0 flex-1 overflow-y-auto text-sm">
+		<HelpTopics {section} {content} searching={!!query.trim()} />
 	</div>
 	<div class="border-t border-line px-3 py-2 text-sm">
 		<a class="text-accent hover:underline" href={withBase(`/help#${section}`)} target="_blank" rel="noopener">{t().help.allHelp}</a>
