@@ -1341,6 +1341,7 @@ const en = {
 					title: 'Formulas and data',
 					tasks: [
 						['Write a formula', 'Type = and the function: suggestions appear (Tab accepts) with a help card. Click cells to insert their reference; F4 fixes it ($A$1).'],
+						['References with the mouse', 'While typing a formula, click or drag on cells to insert B2 or B2:C5, and on the headers for whole rows or columns (2:2, 2:5, B:B, B:D).'],
 						['Fill a series', 'Drag the small square at the corner of the selection. Ctrl+D / Ctrl+R copy down / right.'],
 						['Paste values only', 'Ctrl+Shift+V, or right click → Paste special.'],
 						['Sort and filter', 'Sort A → Z / Z → A buttons. Create filter, then the ▼ of each column filters by condition or by values.'],
@@ -1352,6 +1353,7 @@ const en = {
 					title: 'Format',
 					tasks: [
 						['Number format', 'Currency, Percent and decimals buttons, or 123 → Number format (Custom… for your own code). In a percent cell, 60 or 0.6 become 60 %.'],
+						['Automatic format of formulas', 'A formula without its own format takes the format of its first reference that has one: =SUM(B2:B5) over currency cells shows currency. Not for COUNT, nor when multiplying or dividing cells by each other. A format you set on the cell wins.'],
 						['Merge cells', 'Merge cells button (again to unmerge).'],
 						['Conditional formatting', 'Data button → Conditional formatting… (also in the right click menu).']
 					] as [string, string][]

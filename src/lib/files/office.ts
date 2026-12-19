@@ -70,7 +70,7 @@ export async function exportOffice(meta: FileMeta): Promise<Uint8Array> {
 		const [{ Book }, { writeXlsx }] = await Promise.all([import('../sheets/book.svelte.ts'), import('../sheets/io/xlsx.ts')]);
 		const book = new Book(content as WorkbookContent);
 		book.engine.recalcVolatile();
-		return writeXlsx(book.wb, loadOfficeImage, (s, r, c) => book.text(s, r, c));
+		return writeXlsx(book.wb, loadOfficeImage, (s, r, c) => book.text(s, r, c), (s, r, c) => book.autoFmt(s, r, c));
 	}
 	const { writePptx } = await import('../slides/io/pptx-write.ts');
 	return writePptx(content as SlidesContent, loadOfficeImage, { title: meta.title, lang: i18n.locale, loadBlob: loadBlobBytes, renderIcon: renderIconPng });

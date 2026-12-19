@@ -655,7 +655,7 @@
 		| { kind: 'rows' | 'cols'; pointerId: number }
 		| { kind: 'resize'; axis: 'row' | 'col'; index: number; start: number; startSize: number; pointerId: number }
 		| { kind: 'fill'; source: Range; pointerId: number }
-		| { kind: 'pick'; start: { r: number; c: number }; insertAt: number; insertLen: number; pointerId: number }
+		| { kind: 'pick'; axis: 'cell' | 'row' | 'col'; start: { r: number; c: number }; insertAt: number; insertLen: number; pointerId: number }
 		| { kind: 'chat'; start: { r: number; c: number }; ref: string; pointerId: number }
 		| { kind: 'touch'; x: number; y: number; hit: Hit; pointerId: number };
 
@@ -690,8 +690,20 @@
 			const ref = refText(h.r, h.c);
 			const pos = sink.selectionStart ?? sink.value.length;
 			insertRef(pos, 0, ref);
-			drag = { kind: 'pick', start: { r: h.r, c: h.c }, insertAt: pos, insertLen: ref.length, pointerId: e.pointerId };
+			drag = { kind: 'pick', axis: 'cell', start: { r: h.r, c: h.c }, insertAt: pos, insertLen: ref.length, pointerId: e.pointerId };
 			view.pick = { r1: h.r, c1: h.c, r2: h.r, c2: h.c };
+			capture(e);
+			return;
+		}
+		// Same with the row / column headers: whole rows (2:2, 2:5) or columns (B:B, B:D).
+		if (view.edit && (h.area === 'row' || h.area === 'col') && !h.edge && sink && view.canPickRef(sink.value.slice(0, sink.selectionStart ?? sink.value.length))) {
+			const axis = h.area;
+			const g = pickRange(axis, h, h);
+			const ref = pickText(axis, g);
+			const pos = sink.selectionStart ?? sink.value.length;
+			insertRef(pos, 0, ref);
+			drag = { kind: 'pick', axis, start: { r: h.r, c: h.c }, insertAt: pos, insertLen: ref.length, pointerId: e.pointerId };
+			view.pick = g;
 			capture(e);
 			return;
 		}
@@ -750,11 +762,12 @@
 		const y = lastPointer.y / z;
 		let dx = 0;
 		let dy = 0;
-		if (drag.kind !== 'rows') {
+		const pickAxis = drag.kind === 'pick' ? drag.axis : null;
+		if (drag.kind !== 'rows' && pickAxis !== 'row') {
 			if (x > rect.left + vw - 10) dx = Math.min(60, x - (rect.left + vw - 10));
 			else if (x < rect.left + HW + fw && sx > 0) dx = -Math.min(60, rect.left + HW + fw - x);
 		}
-		if (drag.kind !== 'cols') {
+		if (drag.kind !== 'cols' && pickAxis !== 'col') {
 			if (y > rect.top + vh - 10) dy = Math.min(60, y - (rect.top + vh - 10));
 			else if (y < rect.top + HH + fh && sy > 0) dy = -Math.min(60, rect.top + HH + fh - y);
 		}
@@ -806,9 +819,9 @@
 				view.chatPick?.onref(ref, false);
 			}
 		} else if (drag.kind === 'pick') {
-			const g = { r1: Math.min(drag.start.r, h.r), c1: Math.min(drag.start.c, h.c), r2: Math.max(drag.start.r, h.r), c2: Math.max(drag.start.c, h.c) };
+			const g = pickRange(drag.axis, drag.start, h);
 			view.pick = g;
-			const ref = g.r1 === g.r2 && g.c1 === g.c2 ? refText(g.r1, g.c1) : `${refText(g.r1, g.c1)}:${colName(g.c2)}${g.r2 + 1}`;
+			const ref = pickText(drag.axis, g);
 			insertRef(drag.insertAt, drag.insertLen, ref);
 			drag.insertLen = ref.length;
 		}
@@ -863,6 +876,23 @@
 		(scroller!.querySelector('[data-viewport]') as HTMLElement).setPointerCapture(e.pointerId);
 		clearInterval(autoTimer);
 		autoTimer = setInterval(autoScroll, 50);
+	}
+
+	/** Range picked from `a` to `b`: cells, or whole rows / columns when the pick started on a header. */
+	function pickRange(axis: 'cell' | 'row' | 'col', a: { r: number; c: number }, b: { r: number; c: number }) {
+		const r1 = Math.min(a.r, b.r), r2 = Math.max(a.r, b.r), c1 = Math.min(a.c, b.c), c2 = Math.max(a.c, b.c);
+		if (axis === 'row') return { r1, c1: 0, r2, c2: sheet.cols - 1 };
+		if (axis === 'col') return { r1: 0, c1, r2: sheet.rows - 1, c2 };
+		return { r1, c1, r2, c2 };
+	}
+
+	/** A1 text of a picked range: B2, B2:C5, 2:2, 2:5, B:B, B:D (other sheet → prefixed). */
+	function pickText(axis: 'cell' | 'row' | 'col', g: { r1: number; c1: number; r2: number; c2: number }) {
+		const e = view.edit;
+		const prefix = e && e.sheetId !== sheet.id ? `${quote(sheet.name)}!` : '';
+		if (axis === 'row') return `${prefix}${g.r1 + 1}:${g.r2 + 1}`;
+		if (axis === 'col') return `${prefix}${colName(g.c1)}:${colName(g.c2)}`;
+		return g.r1 === g.r2 && g.c1 === g.c2 ? refText(g.r1, g.c1) : `${refText(g.r1, g.c1)}:${colName(g.c2)}${g.r2 + 1}`;
 	}
 
 	function refText(r: number, c: number) {

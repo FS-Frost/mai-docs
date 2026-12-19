@@ -73,5 +73,5 @@ describe('structure and files', () => {
 		expect(back[3]).toMatchObject({ ranges: [{ r1: 0, c1: 0, r2: 9, c2: 3 }], cond: { kind: 'formula', f: '$C1="Sí"' } });
 		expect(back[4]).toMatchObject({ type: 'scale', min: { kind: 'min', color: '#e67c73' }, mid: { kind: 'percentile', value: 50, color: '#ffd666' }, max: { kind: 'max', color: '#57bb8a' } });
 		expect(back[5]).toMatchObject({ cond: { kind: 'text', op: 'equals', value: 'Sí' }, style: { strike: true } });
-	});
+	}, 30_000); // exceljs load + write + read: over 5 s when the whole suite runs in parallel
 });

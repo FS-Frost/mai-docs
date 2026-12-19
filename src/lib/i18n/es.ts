@@ -1340,6 +1340,7 @@ const es: Dict = {
 					title: 'Fórmulas y datos',
 					tasks: [
 						['Escribir una fórmula', 'Escribe = y la función: aparecen sugerencias (Tab acepta) con una ficha de ayuda. Clic en celdas inserta su referencia; F4 la fija ($A$1).'],
+						['Referencias con el mouse', 'Mientras escribes una fórmula, haz clic o arrastra en las celdas para insertar B2 o B2:C5, y en las cabeceras para filas o columnas enteras (2:2, 2:5, B:B, B:D).'],
 						['Rellenar una serie', 'Arrastra el cuadradito de la esquina de la selección. Ctrl+D / Ctrl+R copian hacia abajo / la derecha.'],
 						['Pegar solo valores', 'Ctrl+Shift+V, o clic derecho → Pegado especial.'],
 						['Ordenar y filtrar', 'Botones Ordenar A → Z / Z → A. Crear filtro y luego la ▼ de cada columna filtra por condición o por valores.'],
@@ -1351,6 +1352,7 @@ const es: Dict = {
 					title: 'Formato',
 					tasks: [
 						['Formato de número', 'Botones Moneda, Porcentaje y decimales, o 123 → Formato de número (Personalizado… para tu propio código). En una celda con porcentaje, 60 o 0,6 quedan como 60 %.'],
+						['Formato automático de las fórmulas', 'Una fórmula sin formato propio toma el de su primera referencia con formato: =SUMA(B2:B5) de celdas en moneda se ve en moneda. No pasa con CONTAR ni al multiplicar o dividir celdas entre sí. Si le das formato a la celda, manda el tuyo.'],
 						['Combinar celdas', 'Botón Combinar celdas (otra vez para separar).'],
 						['Formato condicional', 'Botón Datos → Formato condicional… (también en el menú de clic derecho).']
 					] as [string, string][]

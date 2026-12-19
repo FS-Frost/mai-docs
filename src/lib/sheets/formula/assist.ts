@@ -28,6 +28,8 @@ export function suggest(text: string, caret: number, locale: Locale, docs: DocIn
 	const from = caret - m[0].length;
 	const prev = text[from - 1] ?? '';
 	if (from > 1 && !/[=(,;+\-*/^&<>:\s{]/.test(prev)) return null;
+	// Right after ":" it is the end of a range (B:B, A1:C5, 2:4), never a function (=SUM(B:B + Enter gave B:BASE()).
+	if (prev === ':') return null;
 	// Do not suggest in the middle of a word or right before "(" / "!".
 	const next = text[caret] ?? '';
 	if (/[A-Za-z0-9_.À-ɏ(!]/.test(next)) return null;
@@ -43,7 +45,10 @@ export function suggest(text: string, caret: number, locale: Locale, docs: DocIn
 		const contains = entries.filter((e) => !strip(e.label).startsWith(q) && strip(e.label).includes(q)).sort((a, b) => a.label.localeCompare(b.label));
 		for (const e of [...starts, ...contains]) items.push({ kind: 'fn', label: e.label, insert: `${e.label}(`, summary: e.summary });
 	}
-	const list = items.slice(0, max);
+	// A cell reference already typed (B2, AB10): only function names with digits that continue it (LOG1 → LOG10).
+	const isCell = !quoted && /^[A-Z]{1,3}\d+$/.test(q);
+	const kept = isCell ? items.filter((i) => i.kind === 'fn' && /\d/.test(i.label) && strip(i.label).startsWith(q)) : items;
+	const list = kept.slice(0, max);
 	// The only suggestion is exactly what was typed: nothing to add.
 	if (!list.length || (list.length === 1 && strip(list[0].label) === q && list[0].kind === 'fn')) return null;
 	return { from, to: caret, items: list };

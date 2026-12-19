@@ -65,7 +65,7 @@
 	});
 
 	const loadImage: LoadImage = loadOfficeImage;
-	const xlsxBytes = (v: SheetView) => writeXlsx(v.book.wb, loadImage, (s, r, c) => v.book.text(s, r, c));
+	const xlsxBytes = (v: SheetView) => writeXlsx(v.book.wb, loadImage, (s, r, c) => v.book.text(s, r, c), (s, r, c) => v.book.autoFmt(s, r, c));
 
 	const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 

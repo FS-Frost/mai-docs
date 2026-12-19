@@ -12,6 +12,7 @@ import {
 	fromContent,
 	getSheet,
 	mergeAt,
+	sheetByName,
 	styleIndex,
 	styleOf,
 	toContent,
@@ -26,7 +27,9 @@ import {
 } from './model.ts';
 import * as ops from './ops.ts';
 import { resolveRange } from './charts.ts';
-import { quoteSheet } from './formula/parse.ts';
+import { quoteSheet, tryParse } from './formula/parse.ts';
+import type { Node } from './formula/ast.ts';
+import { inferFmt, isRealFmt, type RangeRef } from './autofmt.ts';
 import { isValid, validationAt, type Validation, type ValidationRule } from './validation.ts';
 import { condMatches, inRanges, numbersIn, scaleColor, type CfRule, type CfStyle } from './condformat.ts';
 import { jsDateToSerial, type Value } from './values.ts';
@@ -96,17 +99,86 @@ export class Book {
 		const cell = this.cell(s, r, c);
 		const style = styleOf(this.wb, cell);
 		const v = cell?.v;
+		const fmt = this.numFmtAt(s, r, c);
 		return {
-			text: displayText(v, style.numFmt, this.locale),
+			text: displayText(v, fmt, this.locale),
 			align: style.hAlign ?? defaultAlign(v),
-			color: displayColor(v, style.numFmt),
+			color: displayColor(v, fmt),
 			style
 		};
 	}
 
 	text(s: Sheet, r: number, c: number) {
+		return displayText(this.cell(s, r, c)?.v, this.numFmtAt(s, r, c), this.locale);
+	}
+
+	// ---------- Automatic format of formula results (sheets/autofmt.ts) ----------
+
+	private fmtCache = new Map<string, string | null>();
+	private fmtRev = -1;
+	private astCache = new Map<string, Node | null>();
+
+	/** Number format the cell is shown with: its own, else the automatic one of its formula. */
+	numFmtAt(s: Sheet, r: number, c: number): string | undefined {
 		const cell = this.cell(s, r, c);
-		return displayText(cell?.v, styleOf(this.wb, cell).numFmt, this.locale);
+		const own = styleOf(this.wb, cell).numFmt;
+		if (isRealFmt(own) || !cell?.f) return own;
+		return this.autoFmt(s, r, c) ?? own;
+	}
+
+	/** Format a formula cell inherits from its references (undefined = none), cached per revision. */
+	autoFmt(s: Sheet, r: number, c: number, depth = 0): string | undefined {
+		if (this.fmtRev !== this.rev) {
+			this.fmtCache.clear();
+			this.fmtRev = this.rev;
+		}
+		const key = `${s.id}:${cellKey(r, c)}`;
+		if (this.fmtCache.has(key)) return this.fmtCache.get(key) ?? undefined;
+		const cell = this.cell(s, r, c);
+		if (!cell?.f || depth > 30) return undefined;
+		this.fmtCache.set(key, null); // cycle guard: a reference back to this cell finds "none"
+		let ast = this.astCache.get(cell.f);
+		if (ast === undefined) {
+			ast = tryParse(cell.f);
+			if (this.astCache.size > 5000) this.astCache.clear();
+			this.astCache.set(cell.f, ast);
+		}
+		const f = ast ? inferFmt(ast, (g) => this.firstFmt(g.sheet === undefined ? s : sheetByName(this.wb, g.sheet), g, depth + 1)) : undefined;
+		this.fmtCache.set(key, f ?? null);
+		return f;
+	}
+
+	/** First number format (own or automatic) of the cells of a range, row by row. */
+	private firstFmt(s: Sheet | undefined, g: RangeRef, depth: number): string | undefined {
+		if (!s) return undefined;
+		const fmtOf = (r: number, c: number, cell: Cell) => {
+			const own = styleOf(this.wb, cell).numFmt;
+			if (isRealFmt(own)) return own;
+			return cell.f ? this.autoFmt(s, r, c, depth) : undefined;
+		};
+		const area = (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1);
+		if (area <= 4096) {
+			for (let r = g.r1; r <= g.r2; r++)
+				for (let c = g.c1; c <= g.c2; c++) {
+					const cell = s.cells.get(cellKey(r, c));
+					const f = cell && fmtOf(r, c, cell);
+					if (f) return f;
+				}
+			return undefined;
+		}
+		// Big ranges (B:B, 2:2, A1:Z50000): only the cells that exist, in position order.
+		const keys: number[] = [];
+		for (const k of s.cells.keys()) {
+			const r = keyRow(k);
+			const c = keyCol(k);
+			if (r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2) keys.push(k);
+		}
+		keys.sort((a, b) => a - b);
+		for (const k of keys) {
+			const f = fmtOf(keyRow(k), keyCol(k), s.cells.get(k)!);
+			if (f) return f;
+		}
+		return undefined;
 	}
 
 	// ---------- History ----------

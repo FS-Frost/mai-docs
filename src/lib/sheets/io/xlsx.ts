@@ -286,7 +286,8 @@ function writeStyle(cell: ExcelNS.Cell, st: CellStyle) {
 
 const xlError = (code: ErrorCode) => ({ error: code === '#CIRC!' || code === '#SPILL!' || code === '#CALC!' ? '#REF!' : code }) as unknown as ExcelNS.CellErrorValue;
 
-export async function writeXlsx(wb: Workbook, loadImage?: LoadImage, text?: (s: Sheet, r: number, c: number) => string): Promise<Uint8Array> {
+/** `autoFmt` = automatic number format of a formula cell without its own (Book.autoFmt), written to the file. */
+export async function writeXlsx(wb: Workbook, loadImage?: LoadImage, text?: (s: Sheet, r: number, c: number) => string, autoFmt?: (s: Sheet, r: number, c: number) => string | undefined): Promise<Uint8Array> {
 	const Excel = await lib();
 	const x = new Excel.Workbook();
 	x.creator = 'Mai Docs';
@@ -317,6 +318,10 @@ export async function writeXlsx(wb: Workbook, loadImage?: LoadImage, text?: (s: 
 			else if (v !== undefined && v !== null) xc.value = v;
 			const st = cell.s ? wb.styles[cell.s] : undefined;
 			if (st) writeStyle(xc, st);
+			if (cell.f && autoFmt && (!st?.numFmt || st.numFmt === 'General')) {
+				const f = autoFmt(s, keyRow(k), keyCol(k));
+				if (f) xc.numFmt = f;
+			}
 		}
 		for (const m of s.merges) ws.mergeCells(m.r1 + 1, m.c1 + 1, m.r2 + 1, m.c2 + 1);
 		if (s.filter) ws.autoFilter = rangeA1(s.filter.range);
