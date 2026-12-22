@@ -1346,12 +1346,13 @@
 	{/if}
 {/snippet}
 
-<div class="relative min-h-0 flex-1">
+<!-- isolate: the grid's own z-indexes (objects, handles, fill handle) never stack over the header or toolbar. -->
+<div class="relative isolate min-h-0 flex-1">
 	<div bind:this={scroller} class="grid-scroller absolute inset-0 overflow-auto" style:zoom={view.zoom === 1 ? undefined : view.zoom} onscroll={onScroll}>
 		<div class="relative" style="width:{HW + cols.total}px;height:{HH + rows.total + EXTRA}px">
 			<div
 				data-viewport
-				class="sticky top-0 left-0 overflow-hidden bg-surface text-[10pt] text-fg select-none"
+				class="sticky top-0 left-0 overflow-hidden bg-surface text-[10pt] text-fg select-none [contain:paint]"
 				style="width:{vw}px;height:{vh}px;touch-action:{drag && drag.kind !== 'touch' ? 'none' : 'auto'}"
 				onpointerdown={down}
 				onpointermove={move}
@@ -1368,7 +1369,8 @@
 				aria-colcount={sheet.cols}
 			>
 				{#each panes as p (p.id)}
-					<div class="absolute overflow-hidden" style="left:{p.left}px;top:{p.top}px;width:{p.w}px;height:{p.h}px">
+					<!-- contain: paint = hard clip: object handles scrolled out of the pane must never show over the header. -->
+						<div class="absolute overflow-hidden [contain:paint]" style="left:{p.left}px;top:{p.top}px;width:{p.w}px;height:{p.h}px">
 						<div class="absolute top-0 left-0" style="transform:translate({p.tx}px,{p.ty}px)">
 							{#if p.id === 'body'}{@render cellList(bodyBoxes)}{:else if p.id === 'top'}{@render cellList(topBoxes)}{:else if p.id === 'left'}{@render cellList(leftBoxes)}{:else}{@render cellList(cornerBoxes)}{/if}
 							{@render overlays(p)}
