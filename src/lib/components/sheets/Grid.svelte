@@ -526,6 +526,22 @@
 	const sinkAt = $derived(
 		view.edit ? { x: editRect.x, y: editRect.y } : { x: Math.min(Math.max(editRect.x, HW), Math.max(HW, vw - 8)), y: Math.min(Math.max(editRect.y, HH), Math.max(HH, vh - 8)) }
 	);
+	// Active cell out of view and not editing: no caret at all (read-only fields have none, and are not announced as
+	// text input), so no dot anywhere. The first key makes the sink editable again before its default action runs.
+	const caretHidden = $derived(!view.edit && (editRect.x < HW || editRect.y < HH || editRect.x + 4 > vw || editRect.y + 4 > vh));
+	$effect(() => {
+		if (sink) sink.readOnly = readonly || caretHidden;
+	});
+	/** Called at the start of every key on the sink: typing into a hidden active cell must still work. */
+	function wakeSink() {
+		if (!sink || readonly || !sink.readOnly) return;
+		sink.readOnly = false;
+		// Back to read-only after the key if the active cell is still out of view (the effect does not re-run when
+		// caretHidden stays true).
+		requestAnimationFrame(() => {
+			if (sink && !readonly && caretHidden && !view.edit) sink.readOnly = true;
+		});
+	}
 	// Editor grows with its text: CSS field-sizing where supported (Chromium), measured width/height elsewhere (Firefox, Safari).
 	const fieldSizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
 	const editSize = $derived.by(() => {
@@ -1007,6 +1023,7 @@
 	}
 
 	function key(e: KeyboardEvent) {
+		wakeSink();
 		if (e.isComposing) return;
 		const mod = e.ctrlKey || e.metaKey;
 		const editing = view.edit;
@@ -1451,7 +1468,6 @@
 					autocomplete="off"
 					autocapitalize="off"
 					aria-label={t().sheet.formulaBar}
-					readonly={readonly}
 					onkeydown={key}
 					oninput={() => (input(), trackCaret())}
 					onkeyup={trackCaret}
