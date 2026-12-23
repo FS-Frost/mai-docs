@@ -18,8 +18,28 @@
 		cols,
 		readonly,
 		urls,
-		dataFor
-	}: { view: SheetView; objects: SheetObject[]; rows: Axis; cols: Axis; readonly: boolean; urls: SvelteMap<string, string>; dataFor: (o: SheetObject) => ChartData } = $props();
+		dataFor,
+		visible
+	}: {
+		view: SheetView;
+		objects: SheetObject[];
+		rows: Axis;
+		cols: Axis;
+		readonly: boolean;
+		urls: SvelteMap<string, string>;
+		dataFor: (o: SheetObject) => ChartData;
+		/** Part of the pane on screen, in content px. Objects and handles outside it are not drawn at all, so they can
+		 * never show over the header or toolbar even where a browser fails to clip the pane. */
+		visible: { x1: number; y1: number; x2: number; y2: number };
+	} = $props();
+
+	const inView = (x1: number, y1: number, x2: number, y2: number) => x2 > visible.x1 && x1 < visible.x2 && y2 > visible.y1 && y1 < visible.y2;
+	/** A handle is drawn only when its center is on screen (half of it may be clipped at the pane edge). */
+	const handleIn = (x: number, y: number, w: number, h: number, dir: Dir) => {
+		const hx = x + (dir.includes('w') ? 0 : dir.includes('e') ? w : w / 2);
+		const hy = y + (dir.includes('n') ? 0 : dir.includes('s') ? h : h / 2);
+		return hx >= visible.x1 && hx <= visible.x2 && hy >= visible.y1 && hy <= visible.y2;
+	};
 
 	type Dir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 	type Drag = { id: string; mode: 'move' | Dir; x0: number; y0: number; moved: boolean; shift: boolean; ratio: number; pointer: number };
@@ -110,6 +130,12 @@
 	{@const p = anchorXY(o.anchor, rows, cols)}
 	{@const g = drag?.id === o.id ? drag : null}
 	{@const sel = view.object === o.id}
+	{@const bx = p.x + (g?.dx ?? 0)}
+	{@const by = p.y + (g?.dy ?? 0)}
+	{@const bw = o.w + (g?.dw ?? 0)}
+	{@const bh = o.h + (g?.dh ?? 0)}
+	<!-- The object being dragged stays mounted (it holds the pointer capture). -->
+	{#if g || inView(bx - 6, by - 6, bx + bw + 6, by + bh + 6)}
 	<div
 		data-object
 		class="absolute z-[5] {readonly ? '' : 'cursor-move'} {sel ? 'outline-2 outline-sel' : ''}"
@@ -134,7 +160,7 @@
 			</div>
 		{/if}
 		{#if sel && !readonly}
-			{#each DIRS as dir (dir)}
+			{#each DIRS.filter((dir) => g || handleIn(bx, by, bw, bh, dir)) as dir (dir)}
 				<span
 					class="absolute z-[6] size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-sel"
 					style="{handlePos(dir)};cursor:{CURSOR[dir]}"
@@ -147,4 +173,5 @@
 			{/each}
 		{/if}
 	</div>
+	{/if}
 {/each}

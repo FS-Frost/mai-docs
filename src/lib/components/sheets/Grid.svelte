@@ -1374,7 +1374,7 @@
 						<div class="absolute top-0 left-0" style="transform:translate({p.tx}px,{p.ty}px)">
 							{#if p.id === 'body'}{@render cellList(bodyBoxes)}{:else if p.id === 'top'}{@render cellList(topBoxes)}{:else if p.id === 'left'}{@render cellList(leftBoxes)}{:else}{@render cellList(cornerBoxes)}{/if}
 							{@render overlays(p)}
-							<ObjectLayer {view} objects={paneObjects[p.id]} {rows} {cols} {readonly} {urls} {dataFor} />
+							<ObjectLayer {view} objects={paneObjects[p.id]} {rows} {cols} {readonly} {urls} {dataFor} visible={{ x1: -p.tx, y1: -p.ty, x2: -p.tx + p.w, y2: -p.ty + p.h }} />
 						</div>
 					</div>
 				{/each}
