@@ -520,6 +520,12 @@
 		const g = rectOf(m ?? { r1: r, c1: c, r2: r, c2: c });
 		return { x: screenX(c, g.x), y: screenY(r, g.y), w: g.w, h: g.h };
 	});
+	// The typing sink sits on the active cell, but while not editing it never leaves the visible grid: the browser
+	// clips it, yet the OS still draws its text caret (and Windows' text cursor indicator, a colored dot) at its
+	// position — over the toolbar when the active cell was scrolled out of view.
+	const sinkAt = $derived(
+		view.edit ? { x: editRect.x, y: editRect.y } : { x: Math.min(Math.max(editRect.x, HW), Math.max(HW, vw - 8)), y: Math.min(Math.max(editRect.y, HH), Math.max(HH, vh - 8)) }
+	);
 	// Editor grows with its text: CSS field-sizing where supported (Chromium), measured width/height elsewhere (Firefox, Safari).
 	const fieldSizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content');
 	const editSize = $derived.by(() => {
@@ -1440,7 +1446,7 @@
 				<textarea
 					bind:this={sink}
 					class="absolute z-20 resize-none overflow-hidden border-2 border-sel px-1 text-[10pt] leading-tight whitespace-pre outline-none {colorEdit ? 'bg-transparent text-transparent caret-fg' : 'bg-surface text-fg'} {view.edit && view.edit.from === 'cell' ? '' : 'pointer-events-none opacity-0'}"
-					style="left:{editRect.x - 1}px;top:{editRect.y - 1}px;min-width:{editRect.w + 1}px;min-height:{editRect.h + 1}px;{view.edit ? `${editSize}max-width:${Math.max(editRect.w + 1, vw - editRect.x - 4)}px;` : 'width:2px;height:2px;'}{colorEdit ? editStyle.replace(/background:[^;]*;?/, '').replace(/(^|;)color:[^;]*/, '$1') : editStyle}"
+					style="left:{sinkAt.x - 1}px;top:{sinkAt.y - 1}px;min-width:{editRect.w + 1}px;min-height:{editRect.h + 1}px;{view.edit ? `${editSize}max-width:${Math.max(editRect.w + 1, vw - editRect.x - 4)}px;` : 'width:2px;height:2px;'}{colorEdit ? editStyle.replace(/background:[^;]*;?/, '').replace(/(^|;)color:[^;]*/, '$1') : editStyle}"
 					spellcheck="false"
 					autocomplete="off"
 					autocapitalize="off"
